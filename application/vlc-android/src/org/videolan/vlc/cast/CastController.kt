@@ -122,15 +122,15 @@ object CastController {
     /**
      * The media ended while casting. True when it is a failure (the playlist does not go on):
      * the device never played it (it refused it), or it stopped well before the end (its own remote).
+     * [length]: the length of the media that ended.
      */
-    fun endIsFailure(service: PlaybackService): Boolean {
+    fun endIsFailure(length: Long): Boolean {
         if (item == null) return justLeft()
         if (state.status == CastState.Status.FAILED) return true
         if (state.status == CastState.Status.CONNECTING) {
             fail(CastState.Error.REFUSED)
             return true
         }
-        val length = service.length
         if (length <= 0L || lastTime in 0 until length - END_MARGIN) {
             fail(CastState.Error.STOPPED)
             return true
