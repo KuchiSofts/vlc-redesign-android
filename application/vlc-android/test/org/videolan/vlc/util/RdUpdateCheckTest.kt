@@ -39,7 +39,7 @@ class RdUpdateCheckTest {
 
     private fun release(tag: String, vararg assets: String, draft: Boolean = false, prerelease: Boolean = false) =
         JSONObject().put("tag_name", tag).put("draft", draft).put("prerelease", prerelease)
-            .put("html_url", "https://example.org/releases/tag/$tag")
+            .put("html_url", "https://github.com/KuchiSofts/vlc-redesign/releases/tag/$tag")
             .put("assets", JSONArray().apply {
                 for (a in assets) put(JSONObject().put("name", a).put("browser_download_url", "https://github.com/KuchiSofts/vlc-redesign/releases/download/$tag/$a"))
             })
@@ -54,7 +54,14 @@ class RdUpdateCheckTest {
         val found = RdUpdateCheck.pick(list)
         assertEquals("0.6.3", found?.version)
         assertEquals("https://github.com/KuchiSofts/vlc-redesign/releases/download/v0.6.3/vlc-redesign-0.6.3-android.apk", found?.apkUrl)
-        assertEquals("https://example.org/releases/tag/v0.6.3", found?.pageUrl)
+        assertEquals("https://github.com/KuchiSofts/vlc-redesign/releases/tag/v0.6.3", found?.pageUrl)
+    }
+
+    /** "What's new" opens only the project's own releases page, whatever page the answer names */
+    @Test
+    fun aPageElsewhereGivesTheReleasesPage() {
+        val elsewhere = release("v0.6.3", "vlc-redesign-0.6.3-android.apk").put("html_url", "https://example.org/releases/tag/v0.6.3")
+        assertEquals(RdUpdateCheck.RELEASES_PAGE, RdUpdateCheck.pick(JSONArray().put(elsewhere))?.pageUrl)
     }
 
     /** the address handed to the browser is one of the project's own release files, whatever the answer says */
