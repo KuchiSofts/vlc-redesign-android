@@ -108,9 +108,10 @@ android {
 
     splits {
         abi {
-            val taskNames = gradle.startParameter.taskNames
-            val isReleaseBuild = taskNames.any { it.lowercase().contains(Regex("assemble.*release")) }
-            isEnable = isReleaseBuild
+            // VLC Redesign: one APK for every device (VLC-Android-<version>-all.apk), as every release so far: the
+            // release page and the app's update check offer one file. (VideoLAN splits its release builds by ABI;
+            // the Groovy script's full-match test never matched a task given with its path, so ours never split.)
+            isEnable = false
             reset()
             include("x86", "x86_64", "armeabi-v7a", "arm64-v8a")
         }
