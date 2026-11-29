@@ -3,10 +3,8 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Adding a subtitle from a link no longer closes the app on Android 5 and 6.</item>
-        <item>Live TV takes only the stream settings a playlist really needs, so a playlist can\'t make the app write files.</item>
-        <item>Check for updates only ever opens this project\'s release page.</item>
-        <item>A subtitle link that fails says why in your language.</item>
-        <item>On older Android, the TV welcome screen and the library\'s headings look as designed.</item>
+        <item>Shuffle can no longer freeze the app.</item>
+        <item>The repeat mode you choose is the one remembered next time (it could keep the one before).</item>
+        <item>Up to date with VideoLAN\'s latest VLC for Android, with their fixes to the play queue.</item>
     </string-array>
 </resources>
