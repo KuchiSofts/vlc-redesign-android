@@ -2,7 +2,7 @@
 
 ## Version
 
-- `redesignVersionName` (root `build.gradle`) is the app's version: About, What's new and the APK name
+- `redesignVersionName` (root `build.gradle.kts`) is the app's version: About, What's new and the APK name
   (`VLC-Android-<version>-<abi>.apk`). It follows the desktop's VLC Redesign version.
 - `versionCode` comes from `redesignVersionName` (from 0.5.5): `3100000 + 10 * (major * 10000 + minor * 100 +
   patch)`, so 0.5.5 = `3105050`; each APK adds `10000000` and its ABI digit (arm64-v8a = `13105056`). Nothing to

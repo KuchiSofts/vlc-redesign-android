@@ -2,7 +2,7 @@
 
 The app takes VideoLAN's media library as a package (`org.videolan.android:medialibrary-all`). When a bug is in the
 media library itself, the package is built here from VideoLAN's tagged source with our patches, and published as
-`<version>-rdN` (for example `0.13.24-rd1`) to a local Maven repository the build reads first (`build.gradle`,
+`<version>-rdN` (for example `0.13.24-rd1`) to a local Maven repository the build reads first (`build.gradle.kts`,
 `RD_MAVEN`, by default `~/source/vlc-redesign-android-maven`). Only the native library `libmla.so` differs from
 VideoLAN's package; its Java classes and `libc++_shared.so` are VideoLAN's.
 
