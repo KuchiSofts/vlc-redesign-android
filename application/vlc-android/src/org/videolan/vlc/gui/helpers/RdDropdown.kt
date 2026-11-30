@@ -25,6 +25,9 @@ import org.videolan.vlc.R
 import org.videolan.vlc.util.RdLocaleChoices
 
 object RdDropdown {
+    /** More rows than this: a fast-scroll thumb on a touch screen. */
+    private const val LONG_LIST = 12
+
 
     /** One row: its words, whether it is the one chosen, whether the device is set to it. */
     class Row(val label: CharSequence, val checked: Boolean = false, val detected: Boolean = false)
@@ -81,6 +84,9 @@ object RdDropdown {
             // (the remote: the row it opens on has the focus, so OK picks it at once)
             if (!anchor.isInTouchMode) list.post { list.setSelection(focus); list.requestFocus() }
         }
+        // a long list (the Live TV catalog's 200 countries) on a touch screen: a thumb to drag through it, as the
+        // desktop's lists have a bar to drag (discussion #269); the remote moves row by row as before
+        if (rows.size > LONG_LIST && anchor.isInTouchMode) popup.listView?.isFastScrollEnabled = true
         return popup
     }
 }
