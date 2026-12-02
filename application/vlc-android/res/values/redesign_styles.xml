@@ -358,4 +358,11 @@
         <item name="rippleColor">@color/rd_ripple_dark</item>
         <item name="android:textAppearance">@style/TextAppearance.Redesign.Body1</item>
     </style>
+
+    <!-- The lists a dropdown opens (RdDropdown): the fast-scroll thumb of a long list without its track.
+         With a track the platform takes every touch within 48dp of the list's end edge, at any height: the
+         end of each row no longer picked its row. Without one only the thumb itself is taken hold of. -->
+    <style name="ThemeOverlay.Redesign.Dropdown" parent="">
+        <item name="android:fastScrollTrackDrawable">@null</item>
+    </style>
 </resources>
