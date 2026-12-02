@@ -27,10 +27,14 @@ import org.videolan.vlc.util.RdLocaleChoices
 
 object RdDropdown {
     /**
-     * More rows than this: fast scroll is asked for on a touch screen. The platform then shows its thumb only for
-     * a list of at least four screens of rows (the catalog's 200 countries always, a list of 20 never).
+     * More rows than this: fast scroll is asked for on a touch screen. The platform then gives its thumb only to
+     * a list of at least four screens of rows (the catalog's 200 countries always; a list of 20 only where five
+     * rows or fewer show).
      */
     private const val LONG_LIST = 12
+
+    /** The platform's own measure of a long list: its rows fill this many screens of the list or more. */
+    private const val LONG_SCREENS = 4
 
 
     /** One row: its words, whether it is the one chosen, whether the device is set to it. */
@@ -90,9 +94,16 @@ object RdDropdown {
             if (!anchor.isInTouchMode) list.post { list.setSelection(focus); list.requestFocus() }
         }
         // a long list (the Live TV catalog's 200 countries) on a touch screen: a thumb to drag through it, as the
-        // desktop's lists have a bar to drag (discussion #269); the remote moves row by row as before. The rows
-        // keep their whole width to pick them: only the thumb itself is taken hold of (no track, the overlay)
-        if (rows.size > LONG_LIST && anchor.isInTouchMode) popup.listView?.isFastScrollEnabled = true
+        // desktop's lists have a bar to drag (discussion #269); the remote moves row by row as before. Only the
+        // thumb's own square (48dp) is taken hold of, not the whole edge (no track, the overlay). That square
+        // takes touches whether the thumb is seen or faded out, so on a list the platform counts as long the
+        // thumb stays in view: what takes the touch is what is seen
+        if (rows.size > LONG_LIST && anchor.isInTouchMode) popup.listView?.let { list ->
+            list.isFastScrollEnabled = true
+            list.post {
+                if (list.childCount > 0 && list.count / list.childCount >= LONG_SCREENS) list.isFastScrollAlwaysVisible = true
+            }
+        }
         return popup
     }
 }
