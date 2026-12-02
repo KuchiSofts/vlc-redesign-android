@@ -33,9 +33,6 @@ object RdDropdown {
      */
     private const val LONG_LIST = 12
 
-    /** The platform's own measure of a long list: its rows fill this many screens of the list or more. */
-    private const val LONG_SCREENS = 4
-
 
     /** One row: its words, whether it is the one chosen, whether the device is set to it. */
     class Row(val label: CharSequence, val checked: Boolean = false, val detected: Boolean = false)
@@ -95,14 +92,14 @@ object RdDropdown {
         }
         // a long list (the Live TV catalog's 200 countries) on a touch screen: a thumb to drag through it, as the
         // desktop's lists have a bar to drag (discussion #269); the remote moves row by row as before. Only the
-        // thumb's own square (48dp) is taken hold of, not the whole edge (no track, the overlay). That square
-        // takes touches whether the thumb is seen or faded out, so on a list the platform counts as long the
-        // thumb stays in view: what takes the touch is what is seen
+        // thumb's own square (48dp, from Android 5.1) is taken hold of, not the whole edge (no track, the
+        // overlay). That square takes touches whether the thumb is seen or faded out, so on a list the platform
+        // counts as long the thumb stays in view: what takes the touch is what is seen. The platform's own word
+        // is asked after the first layout (isFastScrollEnabled: true only for a list it gives a thumb to),
+        // not its rule worked out again here
         if (rows.size > LONG_LIST && anchor.isInTouchMode) popup.listView?.let { list ->
             list.isFastScrollEnabled = true
-            list.post {
-                if (list.childCount > 0 && list.count / list.childCount >= LONG_SCREENS) list.isFastScrollAlwaysVisible = true
-            }
+            list.post { if (list.isFastScrollEnabled) list.isFastScrollAlwaysVisible = true }
         }
         return popup
     }

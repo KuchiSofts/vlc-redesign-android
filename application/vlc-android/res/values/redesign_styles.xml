@@ -361,7 +361,8 @@
 
     <!-- The lists a dropdown opens (RdDropdown): the fast-scroll thumb of a long list without its track.
          With a track the platform takes every touch within 48dp of the list's end edge, at any height: the
-         end of each row no longer picked its row. Without one only the thumb's own square (48dp) is taken
+         end of each row no longer picked its row. Without one only the thumb's own square (48dp, from
+         Android 5.1) is taken
          hold of; RdDropdown keeps the thumb in view on such a list. -->
     <style name="ThemeOverlay.Redesign.Dropdown" parent="">
         <item name="android:fastScrollTrackDrawable">@null</item>
