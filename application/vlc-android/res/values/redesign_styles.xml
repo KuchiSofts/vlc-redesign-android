@@ -358,4 +358,17 @@
         <item name="rippleColor">@color/rd_ripple_dark</item>
         <item name="android:textAppearance">@style/TextAppearance.Redesign.Body1</item>
     </style>
+
+    <!-- The lists a dropdown opens (RdDropdown): the fast-scroll thumb of a long list without its track.
+         With a track the platform takes every touch within 48dp of the list's end edge, at any height: the
+         end of each row no longer picked its row. Without one only the thumb's own square (48dp, from
+         Android 5.1) is taken
+         hold of; RdDropdown keeps the thumb in view on such a list. -->
+    <style name="ThemeOverlay.Redesign.Dropdown" parent="">
+        <item name="android:fastScrollTrackDrawable">@null</item>
+        <!-- the thumb takes the list's own day/night colour, not the screen's: onboarding's controls are
+             white, and its popup is light grey in day mode -->
+        <item name="colorControlNormal">@color/rd_fg_a2</item>
+        <item name="android:colorControlNormal">@color/rd_fg_a2</item>
+    </style>
 </resources>

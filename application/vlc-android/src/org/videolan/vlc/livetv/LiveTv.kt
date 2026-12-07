@@ -372,6 +372,9 @@ object LiveTv {
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
                         config.autoGuideOff = config.autoGuideOff || old.autoGuideOff
+                        // another list: the old one's copy goes (never read under the new address)
+                        if (config.kind != old.kind || config.url.trim() != old.url.trim())
+                            File(sourceDir(config.id), "playlist.m3u").delete()
                         sources[i] = config
                     } else sources.add(config)
                 }
@@ -569,15 +572,18 @@ object LiveTv {
             }
             val head = Xmltv.open(file).use { val b = ByteArray(64 * 1024); val n = it.read(b); if (n > 0) String(b, 0, n, Charsets.UTF_8) else "" }
             val playlist: Playlist
+            val webList = cfg.url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
             if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
                 // an HLS address (or a stream) is one channel, not a list
                 playlist = Playlist().apply { channels.add(Channel().also { it.name = cfg.name.ifEmpty { TvNet.hostOf(cfg.url) }; it.url = cfg.url }) }
             } else {
-                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { M3u.parse(it, if (cfg.url.startsWith("http")) cfg.url else "") }
+                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { M3u.parse(it, if (webList) cfg.url.trim() else "") }
             }
             if (playlist.error.isNotEmpty() && playlist.channels.isEmpty()) st.error = playlist.error
+            // (a list from the web names no file of the device: not as its guide, not as a logo)
+            if (webList) for (c in playlist.channels) if (c.logo.isNotEmpty() && !c.logo.startsWith("data:", true) && !M3u.guideAllowed(c.logo, false)) c.logo = ""
             st.channels = playlist.channels
-            st.headerGuides = playlist.guideUrls
+            st.headerGuides = playlist.guideUrls.filter { M3u.guideAllowed(it, !webList) }
             st.playlistUpdated = file.lastModified() / 1000
             return playlist.channels.isNotEmpty()
         } catch (e: CancelledException) {

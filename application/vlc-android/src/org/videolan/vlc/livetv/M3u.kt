@@ -127,6 +127,20 @@ object M3u {
         return tpl
     }
 
+    /** Whether a guide the playlist names (url-tvg) may be read: a web address always; a file of this
+     *  device (a path, file:, content:) only for a playlist of this device, as on the desktop. A list
+     *  from the web never reads the device's files. */
+    fun guideAllowed(guide: String, localList: Boolean): Boolean {
+        val g = guide.trim()
+        val scheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(g)?.groupValues?.get(1)?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            val rest = g.substring(scheme.length + 1)
+            return rest.startsWith("//") && rest.length > 2 && rest[2] != '/'
+        }
+        // (a file: an absolute path, file: or content:; no other scheme, javascript: or data: among them)
+        return localList && (if (scheme == null) g.startsWith("/") else scheme == "file" || scheme == "content")
+    }
+
     /** Whether a playlist looks like a channel list, not an HLS media playlist (#EXT-X- segments). */
     fun isChannelList(head: String): Boolean {
         if (head.contains("#EXT-X-TARGETDURATION") || head.contains("#EXT-X-STREAM-INF") || head.contains("#EXT-X-MEDIA-SEQUENCE"))
