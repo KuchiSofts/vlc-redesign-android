@@ -132,12 +132,13 @@ object M3u {
      *  from the web never reads the device's files. */
     fun guideAllowed(guide: String, localList: Boolean): Boolean {
         val g = guide.trim()
-        val scheme = g.substringBefore("://", "").lowercase()
+        val scheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(g)?.groupValues?.get(1)?.lowercase()
         if (scheme == "http" || scheme == "https") {
-            val rest = g.substring(scheme.length + 3)
-            return rest.isNotEmpty() && !rest.startsWith("/")
+            val rest = g.substring(scheme.length + 1)
+            return rest.startsWith("//") && rest.length > 2 && rest[2] != '/'
         }
-        return localList && (scheme.isEmpty() || scheme == "file" || scheme == "content")
+        // (a file: an absolute path, file: or content:; no other scheme, javascript: or data: among them)
+        return localList && (if (scheme == null) g.startsWith("/") else scheme == "file" || scheme == "content")
     }
 
     /** Whether a playlist looks like a channel list, not an HLS media playlist (#EXT-X- segments). */

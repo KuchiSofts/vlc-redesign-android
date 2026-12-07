@@ -16,6 +16,9 @@ class M3uGuideTest {
             assertFalse(M3u.guideAllowed("https://", local))
             assertFalse(M3u.guideAllowed("ftp://epg.example/g.xml", local))
             assertFalse(M3u.guideAllowed("smb://server/share/g.xml", local))
+            // (no other scheme, with or without its //; nothing that is not a full path)
+            for (other in listOf("javascript:alert(1)", "data:text/xml,x", "http:g.xml", "TV/guide.xml", ""))
+                assertFalse(other, M3u.guideAllowed(other, local))
         }
     }
 
