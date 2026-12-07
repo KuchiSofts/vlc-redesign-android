@@ -16,6 +16,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -25,6 +26,13 @@ import org.videolan.vlc.R
 import org.videolan.vlc.util.RdLocaleChoices
 
 object RdDropdown {
+    /**
+     * More rows than this: fast scroll is asked for on a touch screen. The platform then gives its thumb only to
+     * a list of at least four screens of rows (the catalog's 200 countries always; a list of 20 only where five
+     * rows or fewer show).
+     */
+    private const val LONG_LIST = 12
+
 
     /** One row: its words, whether it is the one chosen, whether the device is set to it. */
     class Row(val label: CharSequence, val checked: Boolean = false, val detected: Boolean = false)
@@ -50,7 +58,8 @@ object RdDropdown {
      */
     fun show(anchor: View, rows: List<Row>, focus: Int, minWidth: Int = 0, onPick: (Int) -> Unit): ListPopupWindow {
         val ctx = anchor.context
-        val popup = ListPopupWindow(ctx)
+        // (its list in the dropdown's overlay: a fast-scroll thumb without a track, see the style)
+        val popup = ListPopupWindow(ContextThemeWrapper(ctx, R.style.ThemeOverlay_Redesign_Dropdown))
         popup.anchorView = anchor
         val texts = rows.map { words(ctx, it) }
         popup.setAdapter(object : ArrayAdapter<CharSequence>(ctx, R.layout.rd_pref_choice, android.R.id.text1, texts) {
@@ -80,6 +89,22 @@ object RdDropdown {
             list.setSelection(focus)
             // (the remote: the row it opens on has the focus, so OK picks it at once)
             if (!anchor.isInTouchMode) list.post { list.setSelection(focus); list.requestFocus() }
+        }
+        // a long list (the Live TV catalog's 200 countries) on a touch screen: a thumb to drag through it, as the
+        // desktop's lists have a bar to drag (discussion #269); the remote moves row by row as before. Only the
+        // thumb's own square (48dp, from Android 5.1) is taken hold of, not the whole edge (no track, the
+        // overlay). That square takes touches whether the thumb is seen or faded out, so on a list the platform
+        // counts as long the thumb stays in view: what takes the touch is what is seen. The platform's own word
+        // is asked after the first layout (isFastScrollEnabled: true only for a list it gives a thumb to),
+        // not its rule worked out again here. Its answer is then kept both ways: the platform asks again at
+        // every layout, and a list of rows of different heights could turn long later (a hover or a key),
+        // with a thumb that fades and still takes the touch
+        if (rows.size > LONG_LIST && anchor.isInTouchMode) popup.listView?.let { list ->
+            list.isFastScrollEnabled = true
+            list.post {
+                if (list.isFastScrollEnabled) list.isFastScrollAlwaysVisible = true
+                else list.isFastScrollEnabled = false
+            }
         }
         return popup
     }
