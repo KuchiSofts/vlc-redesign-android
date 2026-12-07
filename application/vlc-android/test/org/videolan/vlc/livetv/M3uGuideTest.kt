@@ -1,0 +1,31 @@
+package org.videolan.vlc.livetv
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** VLC Redesign: the guides a playlist names: web addresses always, the device's files only for a list of the device */
+class M3uGuideTest {
+
+    @Test
+    fun webGuidesAlways() {
+        for (local in listOf(false, true)) {
+            assertTrue(M3u.guideAllowed("https://epg.example/g.xml", local))
+            assertTrue(M3u.guideAllowed(" HTTP://EPG.Example/g.xml.gz ", local))
+            assertFalse(M3u.guideAllowed("https:///etc/hosts", local))
+            assertFalse(M3u.guideAllowed("https://", local))
+            assertFalse(M3u.guideAllowed("ftp://epg.example/g.xml", local))
+            assertFalse(M3u.guideAllowed("smb://server/share/g.xml", local))
+        }
+    }
+
+    @Test
+    fun deviceFilesOnlyForAListOfTheDevice() {
+        for (guide in listOf("/sdcard/TV/guide.xml", "file:///sdcard/TV/guide.xml", "file:/sdcard/TV/guide.xml",
+                             "content://com.android.externalstorage.documents/document/primary%3ATV%2Fguide.xml",
+                             "/data/data/org.example.app/shared_prefs/x.xml")) {
+            assertFalse(guide, M3u.guideAllowed(guide, false))
+            assertTrue(guide, M3u.guideAllowed(guide, true))
+        }
+    }
+}

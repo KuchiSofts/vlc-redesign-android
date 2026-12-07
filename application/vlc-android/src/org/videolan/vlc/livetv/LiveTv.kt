@@ -577,7 +577,8 @@ object LiveTv {
             }
             if (playlist.error.isNotEmpty() && playlist.channels.isEmpty()) st.error = playlist.error
             st.channels = playlist.channels
-            st.headerGuides = playlist.guideUrls
+            val localList = !cfg.url.trim().startsWith("http://", true) && !cfg.url.trim().startsWith("https://", true)
+            st.headerGuides = playlist.guideUrls.filter { M3u.guideAllowed(it, localList) }
             st.playlistUpdated = file.lastModified() / 1000
             return playlist.channels.isNotEmpty()
         } catch (e: CancelledException) {
