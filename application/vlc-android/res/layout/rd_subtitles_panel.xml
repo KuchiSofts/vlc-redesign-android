@@ -11,10 +11,12 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
+    <!-- (the state on two lines before it is cut: "OpenSubtitles didn't..." told nothing) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="wrap_content"
         android:gravity="center_vertical"
+        android:minHeight="32dp"
         android:orientation="horizontal">
 
         <FrameLayout
@@ -39,7 +41,7 @@
             android:ellipsize="end"
             android:fontFamily="@font/inter"
             android:includeFontPadding="false"
-            android:singleLine="true"
+            android:maxLines="2"
             android:textAlignment="viewStart"
             android:textColor="@color/rd_dark_fg_a3"
             android:textSize="13sp" />

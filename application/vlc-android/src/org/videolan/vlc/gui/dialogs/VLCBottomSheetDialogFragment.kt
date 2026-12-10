@@ -172,11 +172,17 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
         val past = (14 * d).toInt()
         val unit = d * anchoredScale()
         // (the TV layout: the desktop's 600 at the interface size, as its height is: a third of the screen held the
-        // panel's texts at 100 % only, larger letters in the same box were cut, "Unknown la...")
+        // panel's texts at 100 % only, larger letters in the same box were cut, "Unknown la...". A phone on its
+        // side: a third of it is under 300, where the names of the tracks were cut, "Full Subtitles - [...": 400
+        // there, or half of a small screen)
         val width = (if (Settings.showTvUi) (600 * unit).toInt()
-                else (screenW * 0.31f).toInt().coerceIn((300 * unit).toInt(), (440 * unit).toInt())).coerceAtMost(screenW - 2 * gap)
-        // (never taller than the room above the bar; at a large interface size half the screen is few dp: up to 400)
-        val room = (at[1] - 2 * gap).coerceAtLeast(1)
+                else (screenW * 0.31f).toInt().coerceIn(minOf((400 * unit).toInt(), screenW / 2), (440 * unit).toInt())).coerceAtMost(screenW - 2 * gap)
+        // (never taller than the room above the bar; at a large interface size half the screen is few dp: up to 400.
+        // The status bar comes back with the panel, and the panel's window stays under it: that strip is no room.
+        // A panel taller than the rest was moved down, over its own button)
+        val top = ViewCompat.getRootWindowInsets(root)
+                ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val room = (at[1] - top - 2 * gap).coerceAtLeast(1)
         val height = (anchoredHeight().takeIf { it > 0 } ?: (screenH * 0.55f).toInt().coerceAtLeast(minOf((400 * d).toInt(), room)))
                 .coerceAtLeast(minOf((280 * d).toInt(), room)).coerceAtMost(anchoredMaxHeight()).coerceAtMost(room)
         window.setLayout(width, height)

@@ -339,7 +339,7 @@ class RdSubtitlesPanel(
                 titleField.clearFocus()
                 finder.useTitle(i)
             }
-            titleRows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT)))
+            titleRows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         if (titles.isNotEmpty() && !root.isInTouchMode) titleRows.getChildAt(0)?.requestFocus()
     }
@@ -360,7 +360,7 @@ class RdSubtitlesPanel(
             root.postDelayed({ refresh() }, 250L)
         }
         columnKeys(off, languages = true)
-        languageList.addView(off, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT)))
+        languageList.addView(off, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         for (l in languages) {
             val row = Row(ctx, accent)
             row.tag = l.code
@@ -379,7 +379,7 @@ class RdSubtitlesPanel(
             row.isActivated = l.code == shown
             row.setOnClickListener { chooseLanguage(l.code) }
             columnKeys(row, languages = true)
-            languageList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT)))
+            languageList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         focused?.let { tag -> (0 until languageList.childCount).map { languageList.getChildAt(it) }.firstOrNull { it.tag == tag }?.requestFocus() }
     }
@@ -425,7 +425,7 @@ class RdSubtitlesPanel(
                 }
             }
             columnKeys(row, languages = false)
-            variantList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT)))
+            variantList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         if (!sameLanguage) variantScroll.scrollTo(0, 0)
         focused?.let { tag -> (0 until variantList.childCount).map { variantList.getChildAt(it) }.firstOrNull { it.tag == tag }?.requestFocus() }
@@ -543,6 +543,9 @@ class RdSubtitlesPanel(
             isFocusable = true
             isClickable = true
             setWillNotDraw(false)
+            // (as tall as its texts, a name on two lines included; a row of one line stays the design's)
+            minimumHeight = dpi(ROW_HEIGHT)
+            setPadding(0, dpi(2), 0, dpi(2))
             val inter = ResourcesCompat.getFont(context, R.font.inter)
             check.setImageResource(R.drawable.rd_ic_track_check_active)
             check.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -554,7 +557,8 @@ class RdSubtitlesPanel(
                 t.typeface = inter
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
                 t.setTextColor(ContextCompat.getColor(context, color))
-                t.isSingleLine = true
+                // (a name on two lines before it is cut: "Full Subtitles - [English]" was "Full Subtitles - [...")
+                if (t === title) t.maxLines = 2 else t.isSingleLine = true
                 t.ellipsize = TextUtils.TruncateAt.END
                 t.includeFontPadding = false
                 t.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
