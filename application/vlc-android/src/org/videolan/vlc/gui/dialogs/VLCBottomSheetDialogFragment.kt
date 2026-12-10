@@ -169,7 +169,9 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
         val d = resources.displayMetrics.density
         val screenW = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val screenH = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        // (in the player's window, as the sizes beside it are: in the second half of a split screen the screen's
+        // own numbers put the panel over its button, or at the far edge)
+        val at = IntArray(2).also { anchor.getLocationInWindow(it) }
         val gap = (8 * d).toInt()
         val past = (14 * d).toInt()
         val unit = d * anchoredScale()

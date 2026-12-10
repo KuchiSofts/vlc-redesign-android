@@ -3,7 +3,7 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Phone held sideways: the tracks panel is wider and shows long subtitle names on two lines.</item>
+        <item>Phone held sideways: the tracks panel shows long subtitle names on two lines, and is wider where there is room.</item>
         <item>The tracks panel no longer slides over its own button.</item>
     </string-array>
 </resources>

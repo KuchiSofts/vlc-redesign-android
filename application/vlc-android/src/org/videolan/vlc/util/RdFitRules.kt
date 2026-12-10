@@ -69,6 +69,6 @@ object RdFitRules {
         val wanted = if (tv) (600 * unit).toInt()
         else (screen * 0.31f).toInt().coerceIn(
                 minOf((400 * unit).toInt(), maxOf((300 * unit).toInt(), screen / 2)), (440 * unit).toInt())
-        return wanted.coerceAtMost(screen - 2 * gap)
+        return wanted.coerceAtMost(screen - 2 * gap).coerceAtLeast(1)
     }
 }

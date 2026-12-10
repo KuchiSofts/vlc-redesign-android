@@ -118,5 +118,11 @@ class RdFitRulesTest {
         assertEquals(450, RdFitRules.anchoredWidth(720, 1.5f, false, 12))
         // a wide tablet: a third of it, 440 at most
         assertEquals(880, RdFitRules.anchoredWidth(3840, 2f, false, 16))
+        // 960 dp wide: 400, no more (a third of it is 298)
+        assertEquals(800, RdFitRules.anchoredWidth(1920, 2f, false, 16))
+        // 240 dp wide (a cover display): the window less a gap on each side
+        assertEquals(448, RdFitRules.anchoredWidth(480, 2f, false, 16))
+        // no window at all: still a size a window can take
+        assertEquals(1, RdFitRules.anchoredWidth(0, 2f, false, 16))
     }
 }
