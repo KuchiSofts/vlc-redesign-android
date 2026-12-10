@@ -167,8 +167,8 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
         val window = dialog.window ?: return
         val root = activity?.window?.decorView ?: return
         val d = resources.displayMetrics.density
-        val screenW = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val screenH = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val winW = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val winH = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         // (in the player's window, as the sizes beside it are: in the second half of a split screen the screen's
         // own numbers put the panel over its button, or at the far edge)
         val at = IntArray(2).also { anchor.getLocationInWindow(it) }
@@ -179,22 +179,22 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
         // panel's texts at 100 % only, larger letters in the same box were cut, "Unknown la...". A phone on its
         // side: a third of it is under 300, where the names of the tracks were cut, "Full Subtitles - [...": 400
         // there, or half of a small window, never under the 300 it had)
-        val width = RdFitRules.anchoredWidth(screenW, unit, Settings.showTvUi, gap)
+        val width = RdFitRules.anchoredWidth(winW, unit, Settings.showTvUi, gap)
         // (never taller than the room above the bar; at a large interface size half the screen is few dp: up to 400.
         // The status bar comes back with the panel, and the panel's window stays under it: that strip is no room.
         // A panel taller than the rest was moved down, over its own button)
         val top = ViewCompat.getRootWindowInsets(root)
                 ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
         val room = (at[1] - top - 2 * gap).coerceAtLeast(1)
-        val height = (anchoredHeight().takeIf { it > 0 } ?: (screenH * 0.55f).toInt().coerceAtLeast(minOf((400 * d).toInt(), room)))
+        val height = (anchoredHeight().takeIf { it > 0 } ?: (winH * 0.55f).toInt().coerceAtLeast(minOf((400 * d).toInt(), room)))
                 .coerceAtLeast(minOf((280 * d).toInt(), room)).coerceAtMost(anchoredMaxHeight()).coerceAtMost(room)
         window.setLayout(width, height)
         // the side of the button: its own edge of the screen (the bar is not mirrored in Hebrew or Arabic)
-        val onRight = at[0] + anchor.width / 2 > screenW / 2
+        val onRight = at[0] + anchor.width / 2 > winW / 2
         window.setGravity(Gravity.BOTTOM or if (onRight) Gravity.RIGHT else Gravity.LEFT)
         window.attributes = window.attributes.apply {
-            x = if (onRight) (screenW - (at[0] + anchor.width) - past).coerceAtLeast(gap) else (at[0] - past).coerceAtLeast(gap)
-            y = (screenH - at[1] + gap).coerceAtLeast(gap)
+            x = if (onRight) (winW - (at[0] + anchor.width) - past).coerceAtLeast(gap) else (at[0] - past).coerceAtLeast(gap)
+            y = (winH - at[1] + gap).coerceAtLeast(gap)
         }
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         dialog.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
