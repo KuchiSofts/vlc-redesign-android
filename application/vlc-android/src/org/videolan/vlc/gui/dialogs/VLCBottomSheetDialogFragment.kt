@@ -31,6 +31,7 @@ import org.videolan.vlc.R
 import org.videolan.vlc.gui.tablet.TabletSheets
 import org.videolan.vlc.gui.video.VideoPlayerActivity
 import org.videolan.vlc.gui.video.VideoPlayerActivity.Companion.videoRemoteFlow
+import org.videolan.vlc.util.RdFitRules
 import org.videolan.vlc.util.isTalkbackIsEnabled
 
 abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
@@ -157,7 +158,8 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
     /**
      * The desktop's player panel (its Video / Audio / Subtitles panel, 600 x 560 at 1920 x 1080): a floating A3 panel
      * over the video, its bottom 8 above the button, its end edge 14 past the button's, a third of the screen wide
-     * (300 to 440) and about half its height; the video not dimmed under it.
+     * (400 to 440, less in a window under 800 wide: [RdFitRules.anchoredWidth]) and about half its height; the
+     * video not dimmed under it.
      */
     private fun applyAnchored(view: View) {
         val dialog = dialog ?: return
@@ -174,9 +176,8 @@ abstract class VLCBottomSheetDialogFragment : BottomSheetDialogFragment() {
         // (the TV layout: the desktop's 600 at the interface size, as its height is: a third of the screen held the
         // panel's texts at 100 % only, larger letters in the same box were cut, "Unknown la...". A phone on its
         // side: a third of it is under 300, where the names of the tracks were cut, "Full Subtitles - [...": 400
-        // there, or half of a small screen)
-        val width = (if (Settings.showTvUi) (600 * unit).toInt()
-                else (screenW * 0.31f).toInt().coerceIn(minOf((400 * unit).toInt(), screenW / 2), (440 * unit).toInt())).coerceAtMost(screenW - 2 * gap)
+        // there, or half of a small window, never under the 300 it had)
+        val width = RdFitRules.anchoredWidth(screenW, unit, Settings.showTvUi, gap)
         // (never taller than the room above the bar; at a large interface size half the screen is few dp: up to 400.
         // The status bar comes back with the panel, and the panel's window stays under it: that strip is no room.
         // A panel taller than the rest was moved down, over its own button)
