@@ -88,4 +88,41 @@ class RdFitRulesTest {
         assertEquals(532, RdFitRules.dropHeight(2000, 500, 540, 0, 1080, 8))
         assertEquals(-592, RdFitRules.dropHeight(2000, 600, 640, 0, 1080, 8))
     }
+
+    @Test
+    fun thePanelAboveItsButtonIsNeverNarrowerThanItWas() {
+        for (density in floatArrayOf(1f, 1.5f, 2f, 2.75f, 3f, 3.5f)) {
+            for (dp in intArrayOf(320, 412, 480, 533, 569, 600, 640, 800, 960, 1280, 1920)) {
+                val screen = (dp * density).toInt()
+                val gap = (8 * density).toInt()
+                // what it was before issue 295: a third of the window, 300 to 440
+                val before = (screen * 0.31f).toInt().coerceIn((300 * density).toInt(), (440 * density).toInt())
+                        .coerceAtMost(screen - 2 * gap)
+                val now = RdFitRules.anchoredWidth(screen, density, false, gap)
+                assertTrue("$dp dp at $density: $now, was $before", now >= before)
+                assertTrue("$dp dp at $density: $now wider than the window", now <= screen - 2 * gap)
+                // the TV layout keeps the desktop's 600
+                assertEquals((600 * density).toInt().coerceAtMost(screen - 2 * gap),
+                        RdFitRules.anchoredWidth(screen, density, true, gap))
+            }
+        }
+    }
+
+    @Test
+    fun aPhoneOnItsSideGetsAPanelOf400OrHalfItsWindow() {
+        // 800 dp wide (a phone held sideways): 400 dp, where a third of it was 300
+        assertEquals(1100, RdFitRules.anchoredWidth(2200, 2.75f, false, 22))
+        // 640 dp wide: half of it
+        assertEquals(640, RdFitRules.anchoredWidth(1280, 2f, false, 16))
+        // 480 dp wide: the 300 it had, not half
+        assertEquals(450, RdFitRules.anchoredWidth(720, 1.5f, false, 12))
+        // a wide tablet: a third of it, 440 at most
+        assertEquals(880, RdFitRules.anchoredWidth(3840, 2f, false, 16))
+        // 960 dp wide: 400, no more (a third of it is 298)
+        assertEquals(800, RdFitRules.anchoredWidth(1920, 2f, false, 16))
+        // a freeform window 240 dp wide: the window less a gap on each side
+        assertEquals(448, RdFitRules.anchoredWidth(480, 2f, false, 16))
+        // no window at all: still a size a window can take
+        assertEquals(1, RdFitRules.anchoredWidth(0, 2f, false, 16))
+    }
 }

@@ -3,8 +3,7 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Long drop-down lists have a fast-scroll thumb you can drag.</item>
-        <item>Live TV: a playlist from the internet can no longer make the app read files of your device.</item>
-        <item>Live TV: changing a source\'s address no longer shows the channels of the old one.</item>
+        <item>Phone held sideways: the tracks panel shows long subtitle names on two lines, and is wider where there is room.</item>
+        <item>The tracks panel no longer slides over its own button.</item>
     </string-array>
 </resources>

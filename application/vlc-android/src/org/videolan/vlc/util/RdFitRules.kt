@@ -57,4 +57,18 @@ object RdFitRules {
         return if (wanted <= below || below >= above) wanted.coerceAtMost(below.coerceAtLeast(1))
         else -wanted.coerceAtMost(above.coerceAtLeast(1))
     }
+
+    /**
+     * The width of the panel that floats above its button (the player's tracks panel) in a window [screen] wide,
+     * where one dp of the interface is [unit] px. The TV layout: the desktop's 600. Else a third of the window,
+     * 440 at most and 400 at least; in a window under 800 wide the least is half of it, and never under the 300
+     * the panel had before (the names of the tracks were cut at 300 on a phone held sideways). Always inside the
+     * window with [gap] on each side.
+     */
+    fun anchoredWidth(screen: Int, unit: Float, tv: Boolean, gap: Int): Int {
+        val wanted = if (tv) (600 * unit).toInt()
+        else (screen * 0.31f).toInt().coerceIn(
+                minOf((400 * unit).toInt(), maxOf((300 * unit).toInt(), screen / 2)), (440 * unit).toInt())
+        return wanted.coerceAtMost(screen - 2 * gap).coerceAtLeast(1)
+    }
 }
