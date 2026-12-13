@@ -971,7 +971,9 @@ object OnlineSubtitles {
             .decode(java.nio.ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
         val fixed = RdRtlPunctuation.fixSubtitleText(text, file.extension)
         if (fixed == text) file else {
-            val dir = File(context.cacheDir, "subs-rtl").apply { mkdirs() }
+            // a folder per original: two folders' files of one name (every release's "English.srt") never share
+            // a copy, and the copy keeps the name the player shows
+            val dir = File(File(context.cacheDir, "subs-rtl"), Integer.toHexString(file.canonicalPath.hashCode())).apply { mkdirs() }
             File(dir, file.name).apply { writeBytes(fixed.toByteArray(Charsets.UTF_8)) }
         }
     } catch (e: Exception) {
