@@ -152,9 +152,9 @@ fun Route.authenticatedFileRouting(appContext: Context, scope: CoroutineScope, s
                         withContext(Dispatchers.Main) {
                             // (VLC Redesign: its read and UTF-8 copy off the main thread; for the media still playing)
                             val media = service.currentMediaWrapper
-                            service.addSubtitleTrackAsync(uri, true) { service.currentMediaWrapper == media }
-                            service.currentMediaWrapper?.let { media ->
-                                SlaveRepository.getInstance(appContext).saveSlave(media.location, IMedia.Slave.Type.Subtitle, 2, uri.toString())
+                            // (kept for the media it was added to, not the next one that may play meanwhile)
+                            if (service.addSubtitleTrackAsync(uri, true) { service.currentMediaWrapper == media }) media?.let {
+                                SlaveRepository.getInstance(appContext).saveSlave(it.location, IMedia.Slave.Type.Subtitle, 2, uri.toString())
                             }
                         }
                     }
