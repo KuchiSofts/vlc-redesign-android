@@ -150,7 +150,9 @@ fun Route.authenticatedFileRouting(appContext: Context, scope: CoroutineScope, s
                     if (service?.hasMedia() == true) {
                         val uri = Uri.fromFile(file)
                         withContext(Dispatchers.Main) {
-                            service.addSubtitleTrack(uri, true)
+                            // (VLC Redesign: its read and UTF-8 copy off the main thread; for the media still playing)
+                            val media = service.currentMediaWrapper
+                            service.addSubtitleTrackAsync(uri, true) { service.currentMediaWrapper == media }
                             service.currentMediaWrapper?.let { media ->
                                 SlaveRepository.getInstance(appContext).saveSlave(media.location, IMedia.Slave.Type.Subtitle, 2, uri.toString())
                             }
