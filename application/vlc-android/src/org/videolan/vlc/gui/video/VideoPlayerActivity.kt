@@ -2520,7 +2520,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
      * a video that is only forced lines, or an advert's few lines (fewer cues than one per 5 minutes of a film of
      * 20 minutes or more), doesn't count, as on the desktop: its language is still looked for.
      */
-    private fun rdLocalSubtitleLanguages(wanted: List<String>, uri: Uri? = null): Set<String> {
+    private suspend fun rdLocalSubtitleLanguages(wanted: List<String>, uri: Uri? = null): Set<String> {
         val found = HashSet<String>()
         for (track in getCurrentMediaTracks()) {
             if (track.type != IMedia.Track.Type.Text) continue
@@ -2537,25 +2537,31 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             }
         }
         // (the partial files beside a file: a language they alone give is not had)
-        if (uri?.scheme == "file" && found.isNotEmpty()) try {
-            val video = java.io.File(uri.path ?: "")
-            val base = video.nameWithoutExtension
-            val beside = video.parentFile?.listFiles()?.filter {
-                it.isFile && it.name.startsWith(base) && it.extension.lowercase(java.util.Locale.ROOT) in org.videolan.vlc.util.OnlineSubtitles.subtitleExtensions
-            }.orEmpty()
-            if (beside.isNotEmpty()) {
-                val minutes = (service?.length ?: 0L) / 60_000.0
-                val tracks = getCurrentMediaTracks().filter { it.type == IMedia.Track.Type.Text }.map { org.videolan.vlc.util.OnlineSubtitles.normalize(it.language) }
-                for (lang in found.toList()) {
-                    val ofLang = beside.filter { org.videolan.vlc.util.OnlineSubtitles.languageOfSubtitleFile(it.name) == lang }
-                    val partial = ofLang.count { org.videolan.vlc.util.OnlineSubtitles.isPartialSubtitleFile(it.name, rdCuesOf(it), minutes) }
-                    if (partial > 0 && partial == ofLang.size && tracks.count { it == lang } <= partial) {
-                        found.remove(lang)
-                        Log.i(TAG, "online subtitles: the $lang file beside the video is partial (an advert, forced lines), not counted")
+        if (uri?.scheme == "file" && found.isNotEmpty()) {
+            val minutes = (service?.length ?: 0L) / 60_000.0
+            val tracks = getCurrentMediaTracks().filter { it.type == IMedia.Track.Type.Text }.map { org.videolan.vlc.util.OnlineSubtitles.normalize(it.language) }
+            val langs = found.toList()
+            // (the folder listed and each file read on a background thread: up to 4 MB each, the picture stuttered)
+            val partialOnly = withContext(Dispatchers.IO) {
+                try {
+                    val video = java.io.File(uri.path ?: "")
+                    val base = video.nameWithoutExtension
+                    val beside = video.parentFile?.listFiles()?.filter {
+                        it.isFile && it.name.startsWith(base) && it.extension.lowercase(java.util.Locale.ROOT) in org.videolan.vlc.util.OnlineSubtitles.subtitleExtensions
+                    }.orEmpty()
+                    langs.filter { lang ->
+                        val ofLang = beside.filter { org.videolan.vlc.util.OnlineSubtitles.languageOfSubtitleFile(it.name) == lang }
+                        val partial = ofLang.count { org.videolan.vlc.util.OnlineSubtitles.isPartialSubtitleFile(it.name, rdCuesOf(it), minutes) }
+                        partial > 0 && partial == ofLang.size && tracks.count { it == lang } <= partial
                     }
+                } catch (e: Exception) {
+                    emptyList()
                 }
             }
-        } catch (e: Exception) {
+            for (lang in partialOnly) {
+                found.remove(lang)
+                Log.i(TAG, "online subtitles: the $lang file beside the video is partial (an advert, forced lines), not counted")
+            }
         }
         return found
     }

@@ -260,8 +260,10 @@ object RemoteAccessWebSockets {
             }
             PICK_SUBTITLE -> incomingMessage.stringValue?.let { subtitleMrl ->
                 val subtitleUri = subtitleMrl.toUri()
-                service?.addSubtitleTrack(FileUtils.getUri(subtitleUri) ?: subtitleUri, true)
-                service?.currentMediaWrapper?.let {
+                // (VLC Redesign: its read and UTF-8 copy off the main thread; for the media still playing)
+                val media = service?.currentMediaWrapper
+                // (kept for the media it was added to, not the next one that may play meanwhile)
+                if (service?.addSubtitleTrackAsync(FileUtils.getUri(subtitleUri) ?: subtitleUri, true) { service?.currentMediaWrapper == media } == true) media?.let {
                     SlaveRepository.getInstance(context).saveSlave(it.location, IMedia.Slave.Type.Subtitle, 2, subtitleMrl)
                 }
             }
