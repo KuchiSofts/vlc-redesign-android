@@ -9,6 +9,9 @@
         <exclude domain="root" path="keystore"/>
         <exclude domain="root" path="app_keystore"/>
         <exclude domain="sharedpref" path="rd_subtitle_secrets.xml"/>
+        <!-- VLC Redesign: Live TV (its accounts, lists and the addresses in them carry the providers' passwords and
+             tokens; the passwords are encrypted by this device's keystore) never leaves the device either -->
+        <exclude domain="file" path="livetv"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="db"/>
@@ -16,5 +19,8 @@
         <exclude domain="root" path="keystore"/>
         <exclude domain="root" path="app_keystore"/>
         <exclude domain="sharedpref" path="rd_subtitle_secrets.xml"/>
+        <!-- VLC Redesign: Live TV (its accounts, lists and the addresses in them carry the providers' passwords and
+             tokens; the passwords are encrypted by this device's keystore) never leaves the device either -->
+        <exclude domain="file" path="livetv"/>
     </device-transfer>
 </data-extraction-rules>
