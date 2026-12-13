@@ -51,8 +51,13 @@ object TvNet {
             }
         }
         var url = URL(address)
+        val origin = url
         var redirects = 0
         var authorization: String? = null
+        // the sign-in goes to the server it is for: never to another host a redirection names, nor from https to http
+        // (the same host moved to https, on any port, is still the server)
+        fun ownServer(u: URL) = u.host.equals(origin.host, ignoreCase = true) && (u.protocol == "https" ||
+                u.protocol == origin.protocol && (if (u.port == -1) u.defaultPort else u.port) == (if (origin.port == -1) origin.defaultPort else origin.port))
         while (true) {
             if (cancel?.get() == true) throw CancelledException()
             val c = url.openConnection() as HttpURLConnection
@@ -67,7 +72,7 @@ object TvNet {
             if (authorization != null) c.setRequestProperty("Authorization", authorization)
             val code = c.responseCode
             // an account's list or guide (Tvheadend, an M3U with a sign-in): answered once as the server asks
-            if (code == 401 && authorization == null && auth != null && !auth.isEmpty) {
+            if (code == 401 && authorization == null && auth != null && !auth.isEmpty && ownServer(url)) {
                 val challenge = c.getHeaderField("WWW-Authenticate") ?: ""
                 c.disconnect()
                 authorization = TvHttp.authorizationFor(challenge, auth, "GET", url) ?: throw IOException("HTTP 401")
@@ -78,6 +83,7 @@ object TvNet {
                 c.disconnect()
                 if (location == null || ++redirects > 8) throw IOException("too many redirections")
                 url = URL(url, location)
+                if (!ownServer(url)) authorization = null
                 continue
             }
             if (code !in 200..299) {

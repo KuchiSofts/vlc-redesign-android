@@ -439,17 +439,38 @@ object OnlineSubtitles {
 
     class Response(val status: Int, val body: ByteArray, val error: String?)
 
+    /** the headers sent on to another host a redirection names: none of them is a key or an account */
+    private val PLAIN_HEADERS = listOf("User-Agent", "X-User-Agent", "Referer", "Accept", "Accept-Language")
+
     internal fun get(url: String, headers: Map<String, String>, maxBytes: Int = MAX_LIST_BYTES, timeoutMs: Int = 15_000): Response {
         var connection: HttpURLConnection? = null
         return try {
-            connection = URL(url).openConnection() as HttpURLConnection
-            org.videolan.vlc.util.RdTls.apply(connection)
-            connection.connectTimeout = timeoutMs
-            connection.readTimeout = timeoutMs
-            connection.instanceFollowRedirects = true
-            for ((k, v) in headers) connection.setRequestProperty(k, v)
-            val status = connection.responseCode
-            val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
+            // the redirections followed here: a service's key goes only to the service's own server (a download sent on
+            // to a file host gets no key), never over plain http
+            val origin = URL(url)
+            var address = origin
+            var sent = headers
+            var redirects = 0
+            var status: Int
+            while (true) {
+                connection = address.openConnection() as HttpURLConnection
+                org.videolan.vlc.util.RdTls.apply(connection)
+                connection.connectTimeout = timeoutMs
+                connection.readTimeout = timeoutMs
+                connection.instanceFollowRedirects = false
+                for ((k, v) in sent) connection.setRequestProperty(k, v)
+                status = connection.responseCode
+                if (status !in 300..399 || status == 304) break
+                val location = connection.getHeaderField("Location") ?: break
+                val next = URL(address, location)
+                connection.disconnect()
+                if (++redirects > 5 || next.protocol !in setOf("http", "https") || address.protocol == "https" && next.protocol == "http")
+                    return Response(0, ByteArray(0), "redirect")
+                if (!next.host.equals(origin.host, ignoreCase = true)) sent = sent.filterKeys { k -> PLAIN_HEADERS.any { it.equals(k, ignoreCase = true) } }
+                address = next
+            }
+            val conn = connection!!
+            val stream: InputStream? = if (status in 200..299) conn.inputStream else conn.errorStream
             val out = ByteArrayOutputStream()
             stream?.use { input ->
                 val buffer = ByteArray(16 * 1024)

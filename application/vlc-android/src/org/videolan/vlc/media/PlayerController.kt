@@ -211,9 +211,10 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     /** VLC Redesign: [addSubtitleTrack] with its file read on a background thread (on the main thread, a large
      *  ASS file's direction pass took up to a second) */
-    suspend fun addSubtitleTrackAsync(uri: Uri, select: Boolean): Boolean {
+    suspend fun addSubtitleTrackAsync(uri: Uri, select: Boolean, still: () -> Boolean = { true }): Boolean {
         val target = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { utf8Target(uri) }
-        return !mediaplayer.isReleased && mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, target, select)
+        // (still: the media it is for still plays once the file is read; not the next one's)
+        return !mediaplayer.isReleased && still() && mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, target, select)
     }
 
     /** VLC Redesign: a subtitle known to be UTF-8 already (downloaded by OnlineSubtitles): added as it is, with no

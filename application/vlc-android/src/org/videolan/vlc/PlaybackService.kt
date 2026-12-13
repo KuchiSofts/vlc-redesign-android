@@ -1894,7 +1894,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
 
     fun addUtf8SubtitleTrack(path: String, select: Boolean) = playlistManager.player.addUtf8SubtitleTrack(path, select)
 
-    suspend fun addSubtitleTrackAsync(uri: Uri, select: Boolean) = playlistManager.player.addSubtitleTrackAsync(uri, select)
+    suspend fun addSubtitleTrackAsync(uri: Uri, select: Boolean, still: () -> Boolean = { true }) = playlistManager.player.addSubtitleTrackAsync(uri, select, still)
 
     @MainThread
     fun setSpuTrack(index: String) = playlistManager.setSpuTrack(index)

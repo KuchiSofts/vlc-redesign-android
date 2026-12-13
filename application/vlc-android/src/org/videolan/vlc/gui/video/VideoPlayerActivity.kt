@@ -2465,7 +2465,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             val shownName = s.spuTracks?.firstOrNull { it.getId() == s.spuTrack }?.getName().orEmpty()
             val select = fixes.size == 1 || (english.isNotEmpty() && shownName.contains(english, ignoreCase = true))
             rdExpectSubtitle(org.videolan.vlc.util.RdSubtitleChoices.Source(org.videolan.vlc.util.RdSubtitleChoices.Kind.FILE, original.name, language = lang))
-            s.addSubtitleTrack(Uri.fromFile(copy), select)
+            s.addSubtitleTrackAsync(Uri.fromFile(copy), select) { s.currentMediaWrapper?.uri == uri && !isFinishing }
             Log.i(TAG, "online subtitles: ${original.name} has its marks written left to right, a fixed copy shown")
         }
     }
@@ -2502,7 +2502,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         val s = service ?: return false
         if (s.currentMediaWrapper?.uri != uri || isFinishing) return false
         rdExpectSubtitle(org.videolan.vlc.util.RdSubtitleChoices.Source(org.videolan.vlc.util.RdSubtitleChoices.Kind.OPENED, found.third.name, language = found.first))
-        s.addSubtitleTrack(Uri.fromFile(found.third), true)
+        s.addSubtitleTrackAsync(Uri.fromFile(found.third), true) { s.currentMediaWrapper?.uri == uri && !isFinishing }
         Log.i(TAG, "online subtitles: ${found.first} from the folder ${found.second} (${found.third.name}), no search")
         return true
     }
