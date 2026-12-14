@@ -3,7 +3,9 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Phone held sideways: the tracks panel shows long subtitle names on two lines, and is wider where there is room.</item>
-        <item>The tracks panel no longer slides over its own button.</item>
+        <item>Live TV: your sign-in and the subtitle services\' keys are sent only to their own server.</item>
+        <item>Live TV accounts are no longer copied into the phone\'s cloud backup.</item>
+        <item>Subtitles are read in the background: the picture no longer stutters when one is added.</item>
+        <item>Two subtitle files with the same name keep their own right-to-left fix.</item>
     </string-array>
 </resources>
