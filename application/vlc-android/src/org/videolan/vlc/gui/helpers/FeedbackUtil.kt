@@ -35,6 +35,7 @@ import androidx.core.text.HtmlCompat
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.videolan.tools.LogSecrets
 import org.videolan.medialibrary.interfaces.Medialibrary
 import org.videolan.resources.AppContextProvider
 import org.videolan.resources.VLCOptions
@@ -70,7 +71,7 @@ object FeedbackUtil {
             // Attach settings JSON file
             if (externalPath != null) {
                 try {
-                    val settingsJson = PreferenceParser.getChangedPrefsJson(activity)
+                    val settingsJson = PreferenceParser.getChangedPrefsJson(activity, mailed = true)
                     val settingsFile = File(externalPath, "vlc_settings.json")
                     settingsFile.writeText(settingsJson)
                     attachments.add(FileProvider.getUriForFile(activity, activity.applicationContext.packageName + ".provider", settingsFile))
@@ -169,13 +170,13 @@ object FeedbackUtil {
             append("____________________________\r\n")
             append("Changed settings:\r\n")
             append("____________________________\r\n")
-            append("${PreferenceParser.getChangedPrefsString(context)}\r\n")
+            append("${LogSecrets.hide(PreferenceParser.getChangedPrefsString(context))}\r\n")
         } catch (e: Exception) {
             append("Cannot retrieve changed settings\r\n")
             append(Log.getStackTraceString(e))
         }
         append("____________________________\r\n")
-        append("vlc options: ${VLCOptions.libOptions.joinToString(" ")}\r\n")
+        append("vlc options: ${LogSecrets.hide(VLCOptions.libOptions.joinToString(" "))}\r\n")
         append("____________________________\r\n")
     }
 

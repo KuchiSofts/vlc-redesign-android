@@ -1,0 +1,28 @@
+package org.videolan.tools
+
+/**
+ * VLC Redesign: logins and tokens stay out of the log that is saved, copied and shared (the desktop's
+ * src/misc/log_secrets.c): the login of an address, the values of its query, the login in the path of a Live TV
+ * address, credential and cookie headers. It goes by the shape of the text: a secret that looks like any other word
+ * (a short token in the path of an address) is not seen.
+ */
+object LogSecrets {
+    private const val END = "\\s\"'<>`"
+    private val rules = listOf(
+        // Authorization: ..., X-Emby-Token: ..., "AccessToken":"...", ftp-pwd=...
+        Regex("(?i)(authorization|cookie|password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*[\"']?\\s*:).*") to "$1$2*",
+        Regex("(?i)(password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*\\s*=\\s*)(\"[^\"]*\"|'[^']*'|[^&,;$END]+)") to "$1$2*",
+        // http://user:password@host, and as VLC names it without its scheme: `user:password@host/a.ts'
+        Regex("://[^\\s]*@") to "://*@",
+        Regex("(^|[\\s'\"`(])[^/$END]+:[^/$END]*@(?=[\\w\\[])") to "$1*@",
+        // ?username=...&password=...
+        Regex("([?&][^=&$END]{1,64}=)[^&$END]+") to "$1*",
+        // /live/user/password/1.ts, http://host/user/password/1
+        Regex("(?i)/(live|movie|series|timeshift|hlsr?|play)/[^/$END]+/[^/$END]+/") to "/$1/*/*/",
+        Regex("(://[^/$END]+|file=')/[^/$END]+/[^/$END]+/(\\d+(?:\\.\\w+)?)(?=[$END]|$)") to "$1/*/*/$2",
+        // /pl/a1b2c3d4e5f6/list.m3u8
+        Regex("(://[^$END]*/)(?=[a-zA-Z_-]*\\d)(?=\\d*[a-zA-Z_-])(?=\\w*\\d[\\d_-]*[a-zA-Z])[\\w-]{8,}(?=/)") to "$1*",
+    )
+
+    fun hide(line: String): String = rules.fold(line) { text, (what, by) -> text.replace(what, by) }
+}

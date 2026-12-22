@@ -6,8 +6,13 @@
     <exclude domain="root" path="app_keystore"/>
     <!-- VLC Redesign: the keys and accounts of the subtitle services (util/SubtitleSecrets) never leave the device -->
     <exclude domain="sharedpref" path="rd_subtitle_secrets.xml"/>
+    <exclude domain="sharedpref" path="rd_opensubtitles_session.xml"/>
     <!-- VLC Redesign: Live TV (its accounts, lists and the addresses in them carry the providers' passwords and
          tokens; the passwords are encrypted by this device's keystore) never leaves the device either -->
     <exclude domain="file" path="livetv"/>
+    <exclude domain="sharedpref" path="livetv.xml"/>
+    <!-- VLC Redesign: Remote Access: its key and the sessions of the browsers let in -->
+    <exclude domain="file" path=".keystore"/>
+    <exclude domain="file" path="server"/>
 </full-backup-content>
 

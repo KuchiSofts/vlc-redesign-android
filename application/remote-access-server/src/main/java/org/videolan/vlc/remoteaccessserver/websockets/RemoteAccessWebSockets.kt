@@ -75,7 +75,6 @@ object RemoteAccessWebSockets {
         webSocket("/echo", protocol = "player") {
             val sessionId = sessionIds.incrementAndGet()
             try {
-                webSocketSessions[sessionId] = this
                 if (BuildConfig.DEBUG) Log.d(TAG, "WebSockets: Started session: $sessionId")
                 val moshi = Moshi.Builder().build().adapter(WSIncomingMessage::class.java)
                 // Handle a WebSocket session
@@ -88,6 +87,8 @@ object RemoteAccessWebSockets {
                         if (!verifyWebsocketAuth(incomingMessage)) {
                             send(Frame.Text(convertToJson(RemoteAccessServer.WebSocketAuthorization("forbidden", initialMessage = message))))
                         } else {
+                            // VLC Redesign: what plays (its address too) goes only to who signed in ("hello" comes first)
+                            webSocketSessions[sessionId] = this
                             val service = RemoteAccessServer.getInstance(context).service
                             withContext(Dispatchers.Main) {
                                 manageIncomingMessages(incomingMessage, settings, service, context)

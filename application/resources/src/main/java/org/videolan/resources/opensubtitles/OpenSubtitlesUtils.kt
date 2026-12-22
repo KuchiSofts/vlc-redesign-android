@@ -25,19 +25,29 @@
 package main.java.org.videolan.resources.opensubtitles
 
 import android.content.SharedPreferences
+import android.content.Context
 import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.adapters.Rfc3339DateJsonAdapter
 import org.videolan.resources.opensubtitles.IOpenSubtitleService
 import org.videolan.resources.opensubtitles.OpenSubtitleClient
+import org.videolan.resources.AppContextProvider
 import org.videolan.tools.KEY_OPEN_SUBTITLES_LIMIT
 import org.videolan.tools.KEY_OPEN_SUBTITLES_USER
 import org.videolan.tools.putSingle
 import java.util.Date
 
 object OpenSubtitlesUtils {
+    /** VLC Redesign: the sign-in's token in a file of its own, left out of the backups (backup_rules.xml) */
+    private val session: SharedPreferences
+        get() = AppContextProvider.appContext.getSharedPreferences("rd_opensubtitles_session", Context.MODE_PRIVATE)
+
     fun getUser(settings: SharedPreferences): OpenSubtitlesUser {
-        settings.getString(KEY_OPEN_SUBTITLES_USER, "")?.let { userString ->
+        settings.getString(KEY_OPEN_SUBTITLES_USER, null)?.let { old ->
+            session.putSingle(KEY_OPEN_SUBTITLES_USER, old)
+            settings.edit().remove(KEY_OPEN_SUBTITLES_USER).apply()
+        }
+        session.getString(KEY_OPEN_SUBTITLES_USER, "")?.let { userString ->
             val jsonAdapter = getUserAdapter()
             return try {
                 jsonAdapter.fromJson(userString) ?: OpenSubtitlesUser()
@@ -62,7 +72,8 @@ object OpenSubtitlesUtils {
 
     fun saveUser(settings: SharedPreferences, user: OpenSubtitlesUser) {
         val jsonAdapter = getUserAdapter()
-        settings.putSingle(KEY_OPEN_SUBTITLES_USER, jsonAdapter.toJson(user))
+        session.putSingle(KEY_OPEN_SUBTITLES_USER, jsonAdapter.toJson(user))
+        settings.edit().remove(KEY_OPEN_SUBTITLES_USER).apply()
         OpenSubtitleClient.authorizationToken = user.account?.token ?: ""
         OpenSubtitleClient.userDomain = user.account?.baseUrl
     }

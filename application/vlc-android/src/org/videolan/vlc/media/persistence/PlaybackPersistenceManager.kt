@@ -390,6 +390,8 @@ class PlaybackPersistenceManager(
     fun saveCurrentMedia(currentMedia: MediaWrapper?, isAudio: Boolean, isVideoPlaying: Boolean) {
         if (settings.getBoolean(KEY_INCOGNITO, false)) return
         if (currentMedia == null) return
+        // VLC Redesign, Live TV: no queue to resume, and the address has the account's login
+        if (org.videolan.vlc.livetv.TvPlayback.isAccountUrl(currentMedia.uri.toString())) return
 
         settings.putSingle(KEY_CURRENT_MEDIA_IS_AUDIO, isAudio)
 
@@ -425,7 +427,7 @@ class PlaybackPersistenceManager(
         if (settings.getBoolean(KEY_INCOGNITO, false)) return
         if (currentMedia == null || currentMedia.uri.scheme.isSchemeFD()) return
         // VLC Redesign, Live TV: a channel is no queue to resume
-        if (org.videolan.vlc.livetv.TvPlayback.isTvUrl(currentMedia.uri.toString())) return
+        if (org.videolan.vlc.livetv.TvPlayback.isAccountUrl(currentMedia.uri.toString())) return
 
         withContext(Dispatchers.Default) {
             val list = mediaList.takeIf { it.isNotEmpty() } ?: return@withContext

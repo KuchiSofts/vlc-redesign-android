@@ -3132,7 +3132,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                         // not in media library
                             val rTime = settings.getLong(VIDEO_RESUME_TIME, -1L)
                             val lastUri = settings.getString(VIDEO_RESUME_URI, "")
-                            if (rTime > 0 && service.currentMediaLocation == lastUri) {
+                            if (rTime > 0 && service.currentMediaLocation?.hashCode()?.toString() == lastUri) {
                                     settings.putSingle(VIDEO_RESUME_TIME, -1L)
                                     startTime = rTime
                             }

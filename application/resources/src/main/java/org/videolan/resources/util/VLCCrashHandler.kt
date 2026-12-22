@@ -28,6 +28,7 @@ import android.util.Log
 import org.videolan.resources.AppContextProvider
 import org.videolan.tools.CloseableUtils
 import org.videolan.tools.KEY_LAST_SESSION_CRASHED
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Logcat
 import org.videolan.tools.Settings
 import org.videolan.tools.putSingle
@@ -119,7 +120,7 @@ class VLCCrashHandler : UncaughtExceptionHandler {
 
             try {
                 bw.write("App version: $version\r\n")
-                bw.write(log)
+                bw.write(LogSecrets.hide(log)) // (VLC Redesign: an exception can name an address)
                 bw.newLine()
             } catch (e: IOException) {
                 e.printStackTrace()

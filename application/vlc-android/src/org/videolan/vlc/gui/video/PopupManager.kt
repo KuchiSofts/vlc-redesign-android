@@ -270,7 +270,7 @@ class PopupManager(private val service: PlaybackService) : PlaybackService.Callb
             // Save position
             if (service.isSeekable) {
                 Settings.getInstance(service).putSingle(VIDEO_RESUME_TIME, resumeTime)
-                service.currentMediaLocation?.let { Settings.getInstance(service).putSingle(VIDEO_RESUME_URI, it) }
+                service.currentMediaLocation?.let { Settings.getInstance(service).putSingle(VIDEO_RESUME_URI, it.hashCode().toString()) }
             }
         }
         service.stop()

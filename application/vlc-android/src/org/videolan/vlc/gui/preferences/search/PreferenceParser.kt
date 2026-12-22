@@ -64,6 +64,7 @@ import org.videolan.tools.PREF_SHOW_VIDEO_SETTINGS_DISCLAIMER
 import org.videolan.tools.PREF_TIPS_SHOWN
 import org.videolan.tools.PREF_WIDGETS_TIPS_SHOWN
 import org.videolan.tools.SCREEN_ORIENTATION
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Settings
 import org.videolan.tools.deleteSharedPreferences
 import org.videolan.tools.getContextWithLocale
@@ -332,14 +333,16 @@ object PreferenceParser {
     /**
      * Get a string describing the preferences changed by the user in json format
      * @param context the context to be used to retrieve the preferences
+     * @param mailed VLC Redesign: for a feedback mail: without the logins and tokens in the values
      *
      * @return a string of all the changed preferences
      */
-    fun getChangedPrefsJson(context: Context):String  {
+    fun getChangedPrefsJson(context: Context, mailed: Boolean = false):String  {
         val settingsEntries = arrayListOf<SettingEntry>()
         Settings.getInstance(context).all.forEach { setting ->
             if (setting.key !in Settings.getRestoreBlacklist())
-                setting.value?.let {
+                setting.value?.let { value ->
+                    val it = if (mailed && value is String) LogSecrets.hide(value) else value
                     settingsEntries.add(SettingEntry(setting.key, it, SettingType.getFromAny(it)))
                 }
         }
