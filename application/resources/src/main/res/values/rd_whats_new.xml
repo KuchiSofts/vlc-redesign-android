@@ -4,7 +4,7 @@
 <resources>
     <string-array name="rd_whats_new_items">
         <item>A saved or shared log hides your logins and tokens, and so do the exported settings.</item>
-        <item>Remote Access talks only to a browser that signed in with its code.</item>
+        <item>Remote Access opens in the browser again, and talks only to one that signed in with its code.</item>
         <item>The lock screen, a car and the TV\'s home screen get a stream\'s name without its login.</item>
         <item>The cloud backup is made only when your screen lock encrypts it.</item>
         <item>Live TV: catch-up works with more playlists.</item>
