@@ -1,6 +1,7 @@
 package org.videolan.tools
 
 import java.io.File
+import java.net.URLDecoder
 
 /**
  * VLC Redesign: logins and tokens stay out of the log that is saved, copied and shared (the desktop's
@@ -31,6 +32,25 @@ object LogSecrets {
 
     fun hide(line: String): String =
         address.replace(rules.fold(line) { text, (what, by) -> text.replace(what, by) }) { it.value.replace(token, "*") }
+
+    /**
+     * The name of a link without a title: libvlc gives all that follows its last "/", a token in its query too, the app
+     * the address itself; here the name in its path, or its host.
+     */
+    fun nameOf(title: String?, address: String): String? {
+        val start = address.indexOf("://") + 3
+        if (title == null || start < 3) return title
+        val tail = address.substringAfterLast('/')
+        if (!title.startsWith(address.take(start)) && ('?' !in address || title != tail && title != decoded(tail))) return title
+        val path = address.drop(start).substringBefore('?').trimEnd('/')
+        return if ('/' in path) decoded(path.substringAfterLast('/')) else path.substringAfterLast('@')
+    }
+
+    private fun decoded(part: String) = try {
+        URLDecoder.decode(part.replace("+", "%2B"), "UTF-8")
+    } catch (e: IllegalArgumentException) {
+        part
+    }
 
     /** A log an earlier version wrote as it was, before it is sent. */
     fun hideIn(file: File) = file.writeText(file.readLines().joinToString("\n", postfix = "\n") { hide(it) })

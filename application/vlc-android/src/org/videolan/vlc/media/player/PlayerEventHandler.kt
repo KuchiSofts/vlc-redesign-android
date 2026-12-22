@@ -50,6 +50,7 @@ import org.videolan.vlc.media.PlayerController
 import org.videolan.vlc.media.PlaylistManager
 import org.videolan.vlc.media.PlaylistOrchestrator
 import org.videolan.vlc.util.setResumeProgram
+import org.videolan.vlc.util.updateFrom
 import org.videolan.vlc.util.updateNextProgramAfterThumbnailGeneration
 
 /**
@@ -229,13 +230,13 @@ class PlayerEventHandler(
 
     /** A meta of the media playing: MediaPlayer.getMedia() retains it, so it is released at once (it leaked) */
     private fun playingMeta(meta: Int): String? = player.mediaplayer.media?.let {
-        try { it.getMeta(meta, true) } finally { it.release() }
+        try { LogSecrets.nameOf(it.getMeta(meta, true), it.uri.toString()) } finally { it.release() }
     }
 
     fun refreshTrackMeta(mw: MediaWrapper) {
         // VLC Redesign: a video with a sound file of its own keeps its name (PlayerController.rdAudioSlave)
         if (player.rdAudioSlave && mw.type == MediaWrapper.TYPE_VIDEO) return
-        mw.updateMeta(player.mediaplayer)
+        mw.updateFrom(player.mediaplayer)
         service.onMediaListChanged()
         service.showNotification()
     }

@@ -47,6 +47,26 @@ class LogSecretsTest {
     }
 
     @Test
+    fun aLinkIsNamedWithoutItsQuery() {
+        val link = "http://u:pw@h:8099/a/My%20film.mp4?token=abc/de"
+        for ((title, address, wanted) in listOf(
+            Triple("de", link, "My film.mp4"),   // (all that follows the last "/")
+            Triple("clip.mp4?token=abc", "http://h/clip.mp4?token=abc", "clip.mp4"),
+            Triple("a b.mp4?t=x y", "http://h/a%20b.mp4?t=x%20y", "a b.mp4"),
+            Triple("a%20b.mp4?t=x", "http://h/a%20b.mp4?t=x", "a b.mp4"),
+            Triple("?token=abc", "http://u:pw@h:8099/?token=abc", "h:8099"),
+            Triple("u:pw@h?token=abc", "http://u:pw@h?token=abc", "h"),
+            Triple("100%?t=x", "http://h/100%?t=x", "100%"),
+            // (no name in the path: the app's title was the address, cut at its last ".")
+            Triple("http://u:pw@10.0.2", "http://u:pw@10.0.2.2:8099/", "10.0.2.2:8099"), Triple("rtsp://u:pw@cam", "rtsp://u:pw@cam", "cam"),
+            // a name of its own, a file, a link without a query: as they are
+            Triple("My film", link, "My film"), Triple("What? Where?", link, "What? Where?"),
+            Triple("a?b.mp4", "file:///sdcard/a%3Fb.mp4", "a?b.mp4"), Triple("clip.mp4", "http://h/clip.mp4", "clip.mp4"),
+        )) assertEquals(wanted, LogSecrets.nameOf(title, address))
+        assertEquals(null, LogSecrets.nameOf(null, link))
+    }
+
+    @Test
     fun aLongLineIsRead() {
         for (piece in listOf("a:b ", "://", "@", "http://a:b@", "/live/", "?a=", "token", "&", "a1", "'", "(a:", "GET /", "location='", "a1b2c3d4e5/")) {
             val start = System.nanoTime()

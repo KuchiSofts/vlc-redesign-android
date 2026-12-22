@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.AndroidUtil
 import org.videolan.medialibrary.MLServiceLocator
 import org.videolan.medialibrary.Tools
@@ -165,9 +166,15 @@ fun FragmentActivity.share(medias: List<MediaWrapper>) = lifecycleScope.launch {
 
 fun MediaWrapper?.isMedia() = this != null && (type == MediaWrapper.TYPE_AUDIO || type == TYPE_VIDEO)
 fun MediaWrapper?.isBrowserMedia() = this != null && (isMedia() || type == MediaWrapper.TYPE_DIR || type == MediaWrapper.TYPE_PLAYLIST)
-/** VLC Redesign: the title the lock screen, a car and other apps get: a stream without a name has its address there, which goes without its login */
+/** VLC Redesign: what the player read of the media, a link's name without its query */
+fun MediaWrapper.updateFrom(player: MediaPlayer) {
+    updateMeta(player)
+    val name = LogSecrets.nameOf(title, uri.toString())
+    if (name != title) setDisplayTitle(name)
+}
+/** VLC Redesign: the title the lock screen, a car and other apps get, no address with a login in it */
 val MediaWrapper.publicTitle: String
-    get() = (nowPlaying ?: title).orEmpty().let { if ("://" in it) LogSecrets.hide(it) else it }
+    get() = LogSecrets.nameOf(nowPlaying ?: title, uri.toString()).orEmpty().let { if ("://" in it) LogSecrets.hide(it) else it }
 fun MediaWrapper.trackNumberText() = if (trackNumber > 0) "$trackNumber." else ""
 
 fun Context.getAppSystemService(name: String) = applicationContext.getSystemService(name)!!

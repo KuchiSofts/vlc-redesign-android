@@ -20,6 +20,7 @@ import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.resources.VLCInstance
 import org.videolan.resources.VLCOptions
 import org.videolan.tools.KEY_EQUALIZER_ENABLED
+import org.videolan.vlc.util.updateFrom
 import org.videolan.tools.*
 import org.videolan.vlc.*
 import org.videolan.vlc.gui.dialogs.VideoTracksDialog
@@ -327,7 +328,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     internal fun updateCurrentMeta(id: Int, mw: MediaWrapper?): Boolean {
         if (id == IMedia.Meta.Publisher) return false
         if (rdAudioSlave && mw?.type == MediaWrapper.TYPE_VIDEO) return false
-        mw?.updateMeta(mediaplayer)
+        mw?.updateFrom(mediaplayer)
         return id != IMedia.Meta.NowPlaying || mw?.nowPlaying !== null
     }
 
