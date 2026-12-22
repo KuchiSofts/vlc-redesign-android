@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and later: the same as backup_rules.xml (Android 11 and earlier), for the cloud backup and for a
      transfer to a new device. VLC Redesign: the keys and accounts of the subtitle services (util/SubtitleSecrets,
-     encrypted by this device's keystore) never leave the device. -->
+     encrypted by this device's keystore) never leave the device. The last video played has its address in the settings:
+     a cloud backup is made only when it is encrypted with the screen lock. -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="root" path="db"/>
         <exclude domain="root" path="app_db"/>
         <exclude domain="root" path="keystore"/>
@@ -17,6 +18,8 @@
         <!-- VLC Redesign: Remote Access: its key and the sessions of the browsers let in -->
         <exclude domain="file" path=".keystore"/>
         <exclude domain="file" path="server"/>
+        <!-- VLC Redesign: the logs, an exported settings file -->
+        <exclude domain="external" path="."/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="db"/>

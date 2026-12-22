@@ -40,6 +40,7 @@ import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.resources.AndroidDevices
 import org.videolan.tools.AppScope
 import org.videolan.tools.KEY_ALWAYS_FAST_SEEK
+import org.videolan.tools.LogSecrets
 import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PlaybackService
 import org.videolan.vlc.R
@@ -172,7 +173,7 @@ class PlayerEventHandler(
                     when {
                         gone != null -> service.getString(R.string.rd_file_gone, gone.name)
                         location != null && location.toUri().scheme == "missing" -> service.getString(R.string.missing_location)
-                        else -> service.getString(R.string.invalid_location, location ?: "")
+                        else -> service.getString(R.string.invalid_location, LogSecrets.hide(location ?: ""))
                     },
                     Toast.LENGTH_SHORT,
                     true

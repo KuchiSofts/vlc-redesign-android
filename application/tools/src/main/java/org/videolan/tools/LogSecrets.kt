@@ -1,5 +1,7 @@
 package org.videolan.tools
 
+import java.io.File
+
 /**
  * VLC Redesign: logins and tokens stay out of the log that is saved, copied and shared (the desktop's
  * src/misc/log_secrets.c): the login of an address, the values of its query, the login in the path of a Live TV
@@ -8,21 +10,28 @@ package org.videolan.tools
  */
 object LogSecrets {
     private const val END = "\\s\"'<>`"
+    // where an address begins: libvlc prints it without its scheme too (location='host/.., path `host/..)
+    private const val HOST = "://|location='|path `"
     private val rules = listOf(
-        // Authorization: ..., X-Emby-Token: ..., "AccessToken":"...", ftp-pwd=...
-        Regex("(?i)(authorization|cookie|password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*[\"']?\\s*:).*") to "$1$2*",
+        // Authorization: ..., X-Emby-Token: ..., "AccessToken":"...", ftp-pwd=... (not BadTokenException: ...)
+        Regex("(?i)(authorization|cookie|password|passwd|passphrase|pwd|token|secret|api[_-]?key)(?!\\w*(?:exception|error)\\b)([\\w-]*[\"']?\\s*:).*") to "$1$2*",
         Regex("(?i)(password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*\\s*=\\s*)(\"[^\"]*\"|'[^']*'|[^&,;$END]+)") to "$1$2*",
         // http://user:password@host, and as VLC names it without its scheme: `user:password@host/a.ts'
         Regex("://[^\\s]*@") to "://*@",
-        Regex("(^|[\\s'\"`(])[^/$END]+:[^/$END]*@(?=[\\w\\[])") to "$1*@",
+        Regex("(^|[\\s'\"`(])[^/:($END]+:[^/$END]*@(?=[\\w\\[])") to "$1*@",
         // ?username=...&password=...
         Regex("([?&][^=&$END]{1,64}=)[^&$END]+") to "$1*",
         // /live/user/password/1.ts, http://host/user/password/1
         Regex("(?i)/(live|movie|series|timeshift|hlsr?|play)/[^/$END]+/[^/$END]+/") to "/$1/*/*/",
-        Regex("(://[^/$END]+|file=')/[^/$END]+/[^/$END]+/(\\d+(?:\\.\\w+)?)(?=[$END]|$)") to "$1/*/*/$2",
-        // /pl/a1b2c3d4e5f6/list.m3u8
-        Regex("(://[^$END]*/)(?=[a-zA-Z_-]*\\d)(?=\\d*[a-zA-Z_-])(?=\\w*\\d[\\d_-]*[a-zA-Z])[\\w-]{8,}(?=/)") to "$1*",
+        Regex("((?:$HOST)[^/$END]+|file='|(?:GET|HEAD) )/[^/$END]+/[^/$END]+/(\\d+(?:\\.\\w+)?)(?=[?$END]|$)") to "$1/*/*/$2",
     )
+    // /pl/a1b2c3d4e5f6/list.m3u8: each part of an address that has letters and digits mixed
+    private val address = Regex("(?:$HOST|file='|(?:GET|HEAD) /)[^$END]+")
+    private val token = Regex("(?<=/)(?=[a-zA-Z_-]*\\d)(?=\\d*[a-zA-Z_-])(?=\\w*\\d[\\d_-]*[a-zA-Z])[\\w-]{8,}(?=/)")
 
-    fun hide(line: String): String = rules.fold(line) { text, (what, by) -> text.replace(what, by) }
+    fun hide(line: String): String =
+        address.replace(rules.fold(line) { text, (what, by) -> text.replace(what, by) }) { it.value.replace(token, "*") }
+
+    /** A log an earlier version wrote as it was, before it is sent. */
+    fun hideIn(file: File) = file.writeText(file.readLines().joinToString("\n", postfix = "\n") { hide(it) })
 }

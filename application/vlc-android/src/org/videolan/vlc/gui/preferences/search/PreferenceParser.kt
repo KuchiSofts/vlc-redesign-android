@@ -504,7 +504,8 @@ object PreferenceParser {
             val restoringPrefs = activity.getSharedPreferences(restorePrefsName, Context.MODE_PRIVATE)
 
             restoringPrefs.edit {
-                savedSettings.settings.forEach { settingEntry ->
+                // (VLC Redesign: a file made to be given away sets no code, key or signed-in browser)
+                savedSettings.settings.filter { it.key !in Settings.getRestoreBlacklist() }.forEach { settingEntry ->
                     when (settingEntry.type) {
                         SettingType.BOOLEAN -> putBoolean(settingEntry.key, settingEntry.value as Boolean)
                         SettingType.INT -> putInt(settingEntry.key, (settingEntry.value as Double).toInt())

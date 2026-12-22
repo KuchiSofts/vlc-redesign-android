@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- VLC Redesign: Android 9 to 11: the settings and the lists (the last video played has its address in them) are kept
+         only in a copy encrypted with the screen lock, or given to the user's next phone -->
+    <include domain="root" path="." requireFlags="clientSideEncryption"/>
+    <include domain="root" path="." requireFlags="deviceToDeviceTransfer"/>
+    <include domain="file" path="." requireFlags="clientSideEncryption"/>
+    <include domain="file" path="." requireFlags="deviceToDeviceTransfer"/>
+    <include domain="database" path="." requireFlags="clientSideEncryption"/>
+    <include domain="database" path="." requireFlags="deviceToDeviceTransfer"/>
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption"/>
+    <include domain="sharedpref" path="." requireFlags="deviceToDeviceTransfer"/>
+    <exclude domain="root" path="db"/>
+    <exclude domain="root" path="app_db"/>
+    <exclude domain="root" path="keystore"/>
+    <exclude domain="root" path="app_keystore"/>
+    <!-- VLC Redesign: the keys and accounts of the subtitle services (util/SubtitleSecrets) never leave the device -->
+    <exclude domain="sharedpref" path="rd_subtitle_secrets.xml"/>
+    <exclude domain="sharedpref" path="rd_opensubtitles_session.xml"/>
+    <!-- VLC Redesign: Live TV (its accounts, lists and the addresses in them carry the providers' passwords and
+         tokens; the passwords are encrypted by this device's keystore) never leaves the device either -->
+    <exclude domain="file" path="livetv"/>
+    <exclude domain="sharedpref" path="livetv.xml"/>
+    <!-- VLC Redesign: Remote Access: its key and the sessions of the browsers let in -->
+    <exclude domain="file" path=".keystore"/>
+    <exclude domain="file" path="server"/>
+</full-backup-content>

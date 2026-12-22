@@ -35,10 +35,9 @@ import io.ktor.server.auth.Principal
 import io.ktor.server.response.respond
 import io.ktor.server.sessions.sessions
 import io.ktor.util.pipeline.PipelineContext
+import org.videolan.tools.KEY_VALID_SESSIONS
 import org.videolan.tools.putSingle
 import org.videolan.vlc.remoteaccessserver.ssl.SecretGenerator
-
-private const val VALID_SESSIONS = "valid_sessions"
 
 object RemoteAccessSession {
     val maxAge = if (BuildConfig.DEBUG) 4 * 3600L else 3600L * 24L * 365L
@@ -72,7 +71,7 @@ object RemoteAccessSession {
      * @return a list of valid sessions
      */
     private fun getSessions(settings: SharedPreferences): List<UserSession> {
-        val sessionsString = settings.getString(VALID_SESSIONS, "[]") ?: "[]"
+        val sessionsString = settings.getString(KEY_VALID_SESSIONS, "[]") ?: "[]"
         val moshi: Moshi = Moshi.Builder().build()
         val type = Types.newParameterizedType(MutableList::class.java, UserSession::class.java)
 
@@ -89,7 +88,7 @@ object RemoteAccessSession {
         val type = Types.newParameterizedType(MutableList::class.java, UserSession::class.java)
         val adapter: JsonAdapter<List<UserSession>> = moshi.adapter(type)
 
-        settings.putSingle(VALID_SESSIONS, adapter.toJson(newList))
+        settings.putSingle(KEY_VALID_SESSIONS, adapter.toJson(newList))
     }
 
 

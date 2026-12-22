@@ -199,6 +199,7 @@ import org.videolan.vlc.util.awaitMedialibraryStarted
 import org.videolan.vlc.util.firstNotNullAsSpannable
 import org.videolan.vlc.util.isSchemeHttpOrHttps
 import org.videolan.vlc.util.isSchemeStreaming
+import org.videolan.vlc.util.publicTitle
 import org.videolan.vlc.widget.MiniPlayerAppWidgetProvider
 import org.videolan.vlc.widget.VLCAppWidgetProvider
 import org.videolan.vlc.widget.VLCAppWidgetProviderBlack
@@ -520,7 +521,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         @MainThread
         get() {
             val media = playlistManager.getCurrentMedia()
-            return if (media != null) if (media.nowPlaying != null) media.nowPlaying else media.title else null
+            return media?.publicTitle
         }
 
     val titlePrev: String?
@@ -1062,7 +1063,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
                 delay(100)
                 if (isPlayingPopup || !notificationShowing) return@launch
                 try {
-                    val title = if (metaData == null) mw.title else metaData.getString(MediaMetadataCompat.METADATA_KEY_TITLE)
+                    val title = if (metaData == null) mw.publicTitle else metaData.getString(MediaMetadataCompat.METADATA_KEY_TITLE)
                     val artist = if (metaData == null) mw.artistName else metaData.getString(MediaMetadataCompat.METADATA_KEY_ALBUM_ARTIST)
                     val album = if (metaData == null) mw.albumName else metaData.getString(MediaMetadataCompat.METADATA_KEY_ALBUM)
                     var cover = if (coverOnLockscreen && metaData != null)
@@ -1193,7 +1194,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         displayMsg?.let { scheduler.scheduleAction(UPDATE_META, 5_000L) }
         val bob = withContext(Dispatchers.Default) {
             val carMode = isCarMode()
-            val title = media.nowPlaying ?: media.title
+            val title = media.publicTitle
             val coverOnLockscreen = settings.getBoolean(LOCKSCREEN_COVER, true)
             val bob = MediaMetadataCompat.Builder().apply {
                 putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
@@ -1249,10 +1250,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
                 val albumArtUri = when {
                     isSchemeHttpOrHttps(media.artworkMrl) -> {
                         //ArtworkProvider will cache remote images
-                        ArtworkProvider.buildUri(ctx, Uri.Builder()
-                                .appendPath(ArtworkProvider.REMOTE)
-                                .appendQueryParameter(ArtworkProvider.PATH, media.artworkMrl)
-                                .build())
+                        ArtworkProvider.buildRemoteUri(ctx, media.artworkMrl)
                     }
                     else -> {
                         //The media id may be 0 on resume
@@ -1471,7 +1469,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         if (isVideoPlaying) return
         if (lifecycleScope.isActive) lifecycleScope.launch(Dispatchers.Default) {
             sendBroadcast(Intent("com.android.music.metachanged")
-                    .putExtra("track", media?.nowPlaying ?: media?.title)
+                    .putExtra("track", media?.publicTitle)
                     .putExtra("artist", if (media != null) MediaUtils.getMediaArtist(this@PlaybackService, media) else null)
                     .putExtra("album", if (media != null) MediaUtils.getMediaAlbum(this@PlaybackService, media) else null)
                     .putExtra("duration", media?.length ?: 0)
@@ -1616,15 +1614,12 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         val queue = withContext(Dispatchers.Default) {
             ArrayList<MediaSessionCompat.QueueItem>(toIndex - fromIndex).also {
                 for ((position, media) in mediaList.subList(fromIndex, toIndex).withIndex()) {
-                    val title: String? = media.nowPlaying ?: media.title
+                    val title = media.publicTitle
                     val mediaId = MediaSessionBrowser.generateMediaId(media)
                     val iconUri = when {
                         isSchemeHttpOrHttps(media.artworkMrl) -> {
                             //ArtworkProvider will cache remote images
-                            ArtworkProvider.buildUri(ctx, Uri.Builder()
-                                    .appendPath(ArtworkProvider.REMOTE)
-                                    .appendQueryParameter(ArtworkProvider.PATH, media.artworkMrl)
-                                    .build())
+                            ArtworkProvider.buildRemoteUri(ctx, media.artworkMrl)
                         }
                         ThumbnailsProvider.isMediaVideo(media) -> ArtworkProvider.buildMediaUri(ctx, media)
                         else -> artworkMap[mediaId] ?: ctx.resources.getResourceUri(R.drawable.ic_auto_nothumb)

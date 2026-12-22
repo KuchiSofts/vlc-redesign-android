@@ -48,6 +48,7 @@ import org.videolan.resources.CRASH_ML_CTX
 import org.videolan.resources.CRASH_ML_MSG
 import org.videolan.resources.TV_PREFERENCE_ACTIVITY
 import org.videolan.resources.util.applyOverscanMargin
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Settings
 import org.videolan.tools.isVisible
 import org.videolan.tools.setGone
@@ -127,7 +128,10 @@ class FeedbackActivity : BaseActivity(), DebugLogService.Client.Callback {
                 try {
                     AppContextProvider.appContext.getExternalFilesDir(null)?.absolutePath?.let { folder ->
                         File(folder).listFiles()?.forEach {
-                            if (it.isFile && (it.name.contains("crash_") || it.name.contains("logcat_"))) filesToAdd.add(it.path)
+                            if (it.isFile && (it.name.contains("crash_") || it.name.contains("logcat_"))) {
+                                LogSecrets.hideIn(it)
+                                filesToAdd.add(it.path)
+                            }
                         }
                     }
                 } catch (exception: IOException) {

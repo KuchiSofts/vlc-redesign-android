@@ -112,6 +112,7 @@ import org.videolan.tools.KEYSTORE_PASSWORD
 import org.videolan.tools.KEY_COOKIE_ENCRYPT_KEY
 import org.videolan.tools.KEY_COOKIE_SIGN_KEY
 import org.videolan.tools.KEY_REMOTE_ACCESS_LAST_STATE_STOPPED
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.REMOTE_ACCESS_NETWORK_BROWSER_CONTENT
 import org.videolan.tools.Settings
 import org.videolan.tools.SingletonHolder
@@ -981,7 +982,10 @@ class RemoteAccessServer(private val context: Context) : PlaybackService.Callbac
                 try {
                     AppContextProvider.appContext.getExternalFilesDir(null)?.absolutePath?.let { folder ->
                         File(folder).listFiles()?.forEach {
-                            if (it.isFile && (it.name.contains("crash_") || it.name.contains("logcat_"))) filesToAdd.add(it.path)
+                            if (it.isFile && (it.name.contains("crash_") || it.name.contains("logcat_"))) {
+                                LogSecrets.hideIn(it)
+                                filesToAdd.add(it.path)
+                            }
                         }
                     }
                 } catch (exception: IOException) {

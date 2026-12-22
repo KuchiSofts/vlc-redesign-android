@@ -135,7 +135,7 @@ class ArtworkProvider : ContentProvider() {
                 MEDIA -> getMediaImage(ctx, ContentUris.parseId(uri), fallbackIcon = if (remoteAccess) if (bigVariant) R.drawable.ic_remote_song_unknown_big else R.drawable.ic_remote_song_unknown else null)
                 ALBUM -> getCategoryImage(ctx, ALBUM, ContentUris.parseId(uri), remoteAccess, bigVariant)
                 ARTIST -> getCategoryImage(ctx, ARTIST, ContentUris.parseId(uri), remoteAccess, bigVariant)
-                REMOTE -> getRemoteImage(ctx, uri.getQueryParameter(PATH))
+                REMOTE -> getRemoteImage(ctx, uri.getQueryParameter(PATH)?.let { remotes[it] })
                 GENRE -> if (remoteAccess) getGenreImage(ctx, ContentUris.parseId(uri), fallbackIcon = if (bigVariant) R.drawable.ic_remote_genre_unknown_big else R.drawable.ic_remote_genre_unknown) else getGenreImage(ctx, ContentUris.parseId(uri))
                 PLAYLIST -> if (remoteAccess) getPlaylistImage(ctx, ContentUris.parseId(uri), fallbackIcon = if (bigVariant) R.drawable.ic_remote_playlist_unknown_big else R.drawable.ic_remote_playlist_unknown) else getPlaylistImage(ctx, ContentUris.parseId(uri))
                 PLAY_ALL -> getPlayAllImage(ctx, uriSegments[1], ContentUris.parseId(uri),
@@ -599,6 +599,15 @@ class ArtworkProvider : ContentProvider() {
             val uri = uriBuilder.build()
             if (ENABLE_TRACING) Log.d(TAG, "buildUri() Path: ${uri.path} Thread: ${Thread.currentThread().name}")
             return uri
+        }
+
+        /** VLC Redesign: a picture of the internet goes to other apps by the hash of its address, which may have a token in it */
+        private val remotes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        fun buildRemoteUri(ctx: Context, url: String): Uri {
+            val key = url.hashCode().toString()
+            remotes[key] = url
+            return buildUri(ctx, Uri.Builder().appendPath(REMOTE).appendQueryParameter(PATH, key).build())
         }
 
         /**

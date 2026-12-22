@@ -61,6 +61,7 @@ import org.videolan.medialibrary.media.MediaLibraryItem
 import org.videolan.resources.AndroidDevices
 import org.videolan.resources.util.getFromMl
 import org.videolan.tools.AppScope
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.isStarted
 import org.videolan.tools.retrieveParent
 import org.videolan.vlc.R
@@ -164,6 +165,9 @@ fun FragmentActivity.share(medias: List<MediaWrapper>) = lifecycleScope.launch {
 
 fun MediaWrapper?.isMedia() = this != null && (type == MediaWrapper.TYPE_AUDIO || type == TYPE_VIDEO)
 fun MediaWrapper?.isBrowserMedia() = this != null && (isMedia() || type == MediaWrapper.TYPE_DIR || type == MediaWrapper.TYPE_PLAYLIST)
+/** VLC Redesign: the title the lock screen, a car and other apps get: a stream without a name has its address there, which goes without its login */
+val MediaWrapper.publicTitle: String
+    get() = (nowPlaying ?: title).orEmpty().let { if ("://" in it) LogSecrets.hide(it) else it }
 fun MediaWrapper.trackNumberText() = if (trackNumber > 0) "$trackNumber." else ""
 
 fun Context.getAppSystemService(name: String) = applicationContext.getSystemService(name)!!

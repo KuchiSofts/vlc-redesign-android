@@ -41,6 +41,7 @@ import org.videolan.medialibrary.EventTools
 import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.resources.util.getFromMl
 import org.videolan.tools.AppScope
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Settings
 import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PreviewVideoInputService
@@ -108,7 +109,11 @@ fun Context.launchChannelUpdate() = AppScope.launch {
     updatePrograms(this@launchChannelUpdate, id)
 }
 
+/** VLC Redesign: the row is read by the TV's home screen, another app: no address with a login or a token goes there */
+private fun hasLogin(address: String) = LogSecrets.hide(address) != address
+
 suspend fun insertWatchNext(context: Context, mw: MediaWrapper) {
+    if (hasLogin(mw.uri.toString())) return
     val desc = ProgramDesc(0L, mw.id, mw.title, mw.description,
         mw.artUri(), mw.length.toInt(), mw.time.toInt(),
         mw.width, mw.height, BuildConfig.APP_ID, mw.uri.toString())
@@ -215,7 +220,7 @@ suspend fun cleanupWatchNextList(context: Context) {
                     insertWatchNext(context, mw)
                 } else if (contentId != null) {
                     var mw = context.getFromMl { getMedia(contentId.toUri()) }
-                    if (mw == null) {
+                    if (mw == null || hasLogin(contentId)) {
                         if (deleteWatchNext(context, watchNextProgramId) < 1) {
                             Log.e(TAG, "Delete program failed")
                             continue

@@ -48,12 +48,6 @@ object TvPlayback {
     /** The address is a channel's (or a programme of its archive): kept in no history. */
     fun isTvUrl(url: String?) = optionsOf(url) != null
 
-    /** the films of the accounts played: their addresses have the account's login too */
-    private val films = java.util.Collections.synchronizedSet(HashSet<String>())
-
-    /** The address is a channel's or an account's film: in none of the settings (a copy of them may leave the device). */
-    fun isAccountUrl(url: String?) = url != null && (isTvUrl(url) || url in films || Uri.decode(url) in films)
-
     /** The address playing is the channel's now (its keys work only then). */
     fun isCurrent(url: String?): Boolean {
         val u = currentUrl
@@ -144,8 +138,6 @@ object TvPlayback {
         currentUrl = ""
         current.value = ""
         catchup = null
-        films.add(url)
-        films.add(Uri.decode(url))
         open(context, url, title, true)
     }
 
