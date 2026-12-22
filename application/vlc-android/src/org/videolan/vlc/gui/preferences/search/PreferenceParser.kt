@@ -344,7 +344,8 @@ object PreferenceParser {
             // (VLC Redesign: an old export may bring the account of OpenSubtitles.com in, none takes it out)
             if (setting.key !in Settings.getRestoreBlacklist() && setting.key !in setOf(OnlineSubtitles.KEY_OSCOM_KEY, OnlineSubtitles.KEY_OSCOM_USER, OnlineSubtitles.KEY_OSCOM_PASSWORD))
                 setting.value?.let { value ->
-                    val it = if (value !is String) value else if (mailed) LogSecrets.hide(value) else LogSecrets.withoutLogin(value)
+                    val it = if (value !is String) value else if (mailed) LogSecrets.hide(value)
+                            else LogSecrets.withoutLogin(if (setting.key == KEY_CUSTOM_LIBVLC_OPTIONS) LogSecrets.withoutPasswords(value) else value)
                     settingsEntries.add(SettingEntry(setting.key, it, SettingType.getFromAny(it)))
                 }
         }

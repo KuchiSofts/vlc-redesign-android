@@ -722,7 +722,7 @@ class RdSettingsPage : BasePreferenceFragment(), SharedPreferences.OnSharedPrefe
             }
             // (Java's properties take no login: one that was typed is not kept; the change without it comes here again)
             "rd_http_proxy" -> sharedPreferences.getString(key, "").orEmpty().let { typed ->
-                if ('@' in typed) sharedPreferences.edit { putString(key, typed.substringAfterLast('@')) }
+                if ('@' in typed) pref<EditTextPreference>("rd_http_proxy")?.text = typed.substringAfterLast('@')
                 else lifecycleScope.launch { restartLibVLC() }
             }
             // Audio

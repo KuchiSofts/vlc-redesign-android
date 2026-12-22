@@ -174,7 +174,11 @@ fun MediaWrapper.updateFrom(player: MediaPlayer) {
 }
 /** VLC Redesign: the title the lock screen, a car and other apps get, no address with a login in it */
 val MediaWrapper.publicTitle: String
-    get() = LogSecrets.nameOf(nowPlaying ?: title, uri.toString()).orEmpty().let { if ("://" in it) LogSecrets.hide(it) else it }
+    get() = withoutAddress(nowPlaying ?: title)
+/** (the station, not the song it plays now) */
+val MediaWrapper.savedTitle: String
+    get() = withoutAddress(title)
+private fun MediaWrapper.withoutAddress(name: String?) = LogSecrets.nameOf(name, uri.toString()).orEmpty().let { if ("://" in it) LogSecrets.hide(it) else it }
 fun MediaWrapper.trackNumberText() = if (trackNumber > 0) "$trackNumber." else ""
 
 fun Context.getAppSystemService(name: String) = applicationContext.getSystemService(name)!!

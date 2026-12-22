@@ -77,8 +77,14 @@ class LogSecretsTest {
     @Test
     fun anExportedAddressHasNoLogin() {
         for ((text, wanted) in listOf("smb://bob:pw@nas/films" to "smb://nas/films", "[{\"id\":\"smb:\\/\\/bob:pw@nas\\/films\",\"title\":\"a@b\"}]" to "[{\"id\":\"smb:\\/\\/nas\\/films\",\"title\":\"a@b\"}]",
-            "home,folder|smb://bob@nas/a,folder|ftp://x:y@h/b" to "home,folder|smb://nas/a,folder|ftp://h/b", "http://h/a@b" to "http://h/a@b", "bob@example" to "bob@example"))
+            "home,folder|smb://bob@nas/a,folder|ftp://x:y@h/b" to "home,folder|smb://nas/a,folder|ftp://h/b", "http://h/a@b" to "http://h/a@b", "http://h?mail=a@b" to "http://h?mail=a@b", "bob@example" to "bob@example"))
             assertEquals(wanted, LogSecrets.withoutLogin(text))
+    }
+
+    @Test
+    fun exportedOptionsHaveNoPassword() {
+        for ((text, wanted) in listOf("--smb-user=bob --smb-pwd=hide1 -vv" to "--smb-user=bob  -vv", "--no-spu\n--sout-http-pwd=\"hide 2\"\n:rtsp-pwd=hide3" to "--no-spu\n\n", "--ftp-pwd hide4 --loop" to " --loop",
+            "--key-play=Space --no-video-title-show" to "--key-play=Space --no-video-title-show")) assertEquals(wanted, LogSecrets.withoutPasswords(text))
     }
 
     @Test

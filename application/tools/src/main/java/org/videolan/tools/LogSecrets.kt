@@ -67,10 +67,14 @@ object LogSecrets {
     }
 
     // (as JSON writes it too: "smb:\/\/user@nas")
-    private val login = Regex("(://|:\\\\/\\\\/)[^/\\\\\"\\s]*@")
+    private val login = Regex("(://|:\\\\/\\\\/)[^/?#\\\\\"\\s]*@")
+    private val passwordOption = Regex("(?i)(^|\\s)[-:]+[\\w-]*(?:password|passwd|passphrase|pwd|token|secret)[\\w-]*(?:=|\\s+(?![-:]))(?:\"[^\"]*\"|'[^']*'|\\S+)")
 
     /** A setting that names an address (a pinned folder), without the login in it. */
     fun withoutLogin(text: String) = text.replace(login, "$1")
+
+    /** libVLC's options, without those that give a password: "--smb-pwd=...". */
+    fun withoutPasswords(options: String) = options.replace(passwordOption, "$1")
 
     /** A log an earlier version wrote as it was, before it is sent. */
     fun textOf(file: File) = file.readLines().joinToString("\n", postfix = "\n") { hide(it) }
