@@ -1,5 +1,6 @@
 package org.videolan.vlc.livetv
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,5 +31,12 @@ class M3uGuideTest {
             assertFalse(guide, M3u.guideAllowed(guide, false))
             assertTrue(guide, M3u.guideAllowed(guide, true))
         }
+    }
+
+    @Test
+    fun catchupPlaceholdersWithADollar() {
+        val list = M3u.parse(("#EXTM3U\n#EXTINF:-1 catchup-days=\"1\" catchup-source=\"https://a.example/?s=\${start}&e=\${end}&t=\${timestamp}&n=\${now}&d=\${duration}&o=\${offset}&b={timestamp}\",A\n"
+                + "https://live.example/a.ts\n"))
+        assertEquals("https://a.example/?s=1000000&e=1003600&t=1007200&n=1007200&d=3600&o=7200&b=1000000", M3u.catchupUrl(list.channels[0], 1000000, 3600, 1007200))
     }
 }

@@ -114,12 +114,14 @@ object M3u {
             }
         }
         val date = Date(start * 1000)
+        // (those with a "$" first: "{duration}" is also the end of "${duration}", and left its "$" in the address)
         val keys = listOf(
-            "{utc}" to start, "\${start}" to start, "{start}" to start, "{timestamp}" to start,
-            "{utcend}" to end, "\${end}" to end, "{end}" to end,
-            "{lutc}" to now, "{now}" to now, "\${timestamp}" to now,
-            "{duration}" to duration.toLong(), "\${duration}" to duration.toLong(),
-            "{offset}" to now - start, "\${offset}" to now - start,
+            "\${start}" to start, "\${end}" to end, "\${now}" to now, "\${timestamp}" to now,
+            "\${duration}" to duration.toLong(), "\${offset}" to now - start,
+            "{utc}" to start, "{start}" to start, "{timestamp}" to start,
+            "{utcend}" to end, "{end}" to end,
+            "{lutc}" to now, "{now}" to now,
+            "{duration}" to duration.toLong(), "{offset}" to now - start,
         )
         for ((k, v) in keys) tpl = tpl.replace(k, v.toString())
         for ((k, p) in listOf("{Y}" to "yyyy", "{m}" to "MM", "{d}" to "dd", "{H}" to "HH", "{M}" to "mm", "{S}" to "ss"))
