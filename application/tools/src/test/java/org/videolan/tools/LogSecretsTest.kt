@@ -67,6 +67,15 @@ class LogSecretsTest {
     }
 
     @Test
+    fun anOlderLogIsCleaned() {
+        val file = java.io.File.createTempFile("vlc_logcat_", ".log")
+        file.writeText("open http://u:pw@h/a?token=abc\né\n")
+        LogSecrets.hideIn(file)
+        assertEquals("open http://*@h/a?token=*\né\n", file.readText())
+        file.delete()
+    }
+
+    @Test
     fun aLongLineIsRead() {
         for (piece in listOf("a:b ", "://", "@", "http://a:b@", "/live/", "?a=", "token", "&", "a1", "'", "(a:", "GET /", "location='", "a1b2c3d4e5/")) {
             val start = System.nanoTime()
