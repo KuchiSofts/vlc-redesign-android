@@ -153,13 +153,14 @@ class TvHttpTest {
     @Test
     fun aRedirectionToAnotherHostGetsNoToken() {
         val seen = ArrayList<Map<String, String>>()
-        val other = serve { method, _, headers -> seen.add(headers + ("method" to method)); if (headers["authorization"] == null && seen.size == 3) Reply(401, "WWW-Authenticate: Basic realm=\"x\"") else Reply(200, body = "other") }
+        val other = serve { method, uri, headers -> seen.add(headers + ("method" to method)); if (uri == "/x" && headers["authorization"] == null && seen.size == 3) Reply(401, "WWW-Authenticate: Basic realm=\"x\"") else Reply(200, body = "other") }
         var port = 0
         val own = serve { method, uri, headers ->
             seen.add(headers + ("method" to method))
             when (uri) {
                 "/away" -> Reply(302, "Location: http://localhost:${other.localPort}/x")
                 "/near" -> Reply(302, "Location: /here")
+                "/signed" -> if (headers["authorization"] == null) Reply(401, "WWW-Authenticate: Basic realm=\"own\"") else Reply(302, "Location: http://localhost:${other.localPort}/y")
                 "/loop" -> Reply(302, "Location: http://127.0.0.1:$port/loop")
                 "/file" -> Reply(302, "Location: file:///etc/hosts")
                 else -> Reply(200, body = "own")
@@ -175,6 +176,10 @@ class TvHttpTest {
             // another host that asks for a sign-in gets none
             seen.removeAt(1)
             assertEquals(401, TvHttp.request(TvRequest("http://127.0.0.1:$port/away", auth = TvAuth("demo", "secret"))).status)
+            seen.clear()
+            // its own server took the sign-in, and then sends it on: the other one does not get it
+            assertEquals("other", TvHttp.request(TvRequest("http://127.0.0.1:$port/signed", auth = TvAuth("demo", "secret"))).body)
+            assertEquals(listOf(false, true, false), seen.map { "authorization" in it })
             seen.clear()
             // the same server keeps it; what was sent is not sent again (as Java does)
             assertEquals("own", TvHttp.request(TvRequest("http://127.0.0.1:$port/near", method = "POST", headers = secret, body = "x")).body)

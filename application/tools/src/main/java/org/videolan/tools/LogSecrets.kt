@@ -41,7 +41,11 @@ object LogSecrets {
         val start = address.indexOf("://") + 3
         if (title == null || start < 3) return title
         val tail = address.substringAfterLast('/')
-        if (!title.startsWith(address.take(start)) && ('?' !in address || title != tail && title != decoded(tail))) return title
+        val query = address.substringAfter('?', "")
+        // (its query alone too: libvlc and Java do not read every "%E9" of a name the same way)
+        val made = title.startsWith(address.take(start)) || query.isNotEmpty() && (title == tail || title == decoded(tail)
+                || title.substringAfter('?', "").let { it == query || it == decoded(query) })
+        if (!made) return title
         val path = address.drop(start).substringBefore('?').trimEnd('/')
         return if ('/' in path) decoded(path.substringAfterLast('/')) else path.substringAfterLast('@')
     }
@@ -52,6 +56,23 @@ object LogSecrets {
         part
     }
 
+    // what is of the user's own files, on the device or in the home: their names may look like a token, and are none
+    private val files = setOf("file", "content", "smb", "nfs", "ftp", "ftps", "sftp", "upnp")
+
+    /** Whether an address has a login or a token in it. */
+    fun isIn(address: String): Boolean {
+        val scheme = address.substringBefore("://", "").lowercase()
+        if (scheme !in files) return hide(address) != address
+        return Regex("^[^/]*:[^/]*@").containsMatchIn(address.substringAfter("://"))
+    }
+
+    // (as JSON writes it too: "smb:\/\/user@nas")
+    private val login = Regex("(://|:\\\\/\\\\/)[^/\\\\\"\\s]*@")
+
+    /** A setting that names an address (a pinned folder), without the login in it. */
+    fun withoutLogin(text: String) = text.replace(login, "$1")
+
     /** A log an earlier version wrote as it was, before it is sent. */
-    fun hideIn(file: File) = file.writeText(file.readLines().joinToString("\n", postfix = "\n") { hide(it) })
+    fun textOf(file: File) = file.readLines().joinToString("\n", postfix = "\n") { hide(it) }
+    fun hideIn(file: File) = file.writeText(textOf(file))
 }

@@ -61,6 +61,7 @@ import org.videolan.vlc.media.PlayerController
 import org.videolan.vlc.media.PlaylistManager
 import org.videolan.vlc.util.isSchemeFD
 import org.videolan.vlc.util.isSchemeStreaming
+import org.videolan.vlc.util.publicTitle
 import org.videolan.vlc.util.validateLocation
 import kotlin.math.max
 
@@ -319,7 +320,8 @@ class PlaybackPersistenceManager(
                 putFloat(VIDEO_SPEED, rate)
             }
             if (reset && firstMedia != null) {
-                if (audio && settings.getBoolean(AUDIO_RESUME_PLAYBACK, true)) {
+                // (VLC Redesign, Live TV: a channel is nothing to resume)
+                if (audio && settings.getBoolean(AUDIO_RESUME_PLAYBACK, true) && !org.videolan.vlc.livetv.TvPlayback.isTvUrl(firstMedia.location)) {
                     putString(KEY_CURRENT_AUDIO, firstMedia.location)
                 }
             }
@@ -408,7 +410,7 @@ class PlaybackPersistenceManager(
         if (!isAudio && saveVideoPlayQueue) {
             settings.putSingle(KEY_CURRENT_MEDIA_RESUME, currentMedia.location)
             if (settings.getString(KEY_VIDEO_APP_SWITCH, "0") == "1" || !isVideoPlaying) {
-                settings.putSingle(KEY_CURRENT_AUDIO_RESUME_TITLE, currentMedia.title ?: "")
+                settings.putSingle(KEY_CURRENT_AUDIO_RESUME_TITLE, currentMedia.publicTitle)
                 settings.putSingle(KEY_CURRENT_AUDIO_RESUME_ARTIST, currentMedia.artistName ?: "")
                 settings.putSingle(KEY_CURRENT_AUDIO_RESUME_THUMB, currentMedia.artworkURL ?: "")
             }
@@ -417,7 +419,7 @@ class PlaybackPersistenceManager(
         if (isAudio && saveAudioPlayQueue) {
             settings.putSingle(KEY_CURRENT_MEDIA_RESUME, currentMedia.location)
             settings.putSingle(KEY_CURRENT_AUDIO, currentMedia.location)
-            settings.putSingle(KEY_CURRENT_AUDIO_RESUME_TITLE, currentMedia.title ?: "")
+            settings.putSingle(KEY_CURRENT_AUDIO_RESUME_TITLE, currentMedia.publicTitle)
             settings.putSingle(KEY_CURRENT_AUDIO_RESUME_ARTIST, currentMedia.artistName ?: "")
             settings.putSingle(KEY_CURRENT_AUDIO_RESUME_THUMB, currentMedia.artworkURL ?: "")
         }

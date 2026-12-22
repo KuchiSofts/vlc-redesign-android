@@ -1629,7 +1629,7 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
                             .setSubtitle(MediaUtils.getMediaArtist(ctx, media))
                             .setDescription(MediaUtils.getMediaAlbum(ctx, media))
                             .setIconUri(iconUri)
-                            .setMediaUri(media.uri)
+                            // (VLC Redesign: no media address: other apps read the queue, and a link may have a login)
                             .setMediaId(mediaId)
                             .build()
                     it.add(MediaSessionCompat.QueueItem(mediaDesc, (fromIndex + position).toLong()))

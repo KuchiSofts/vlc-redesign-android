@@ -60,6 +60,7 @@ import org.videolan.resources.AndroidDevices
 import org.videolan.resources.util.observeLiveDataUntil
 import org.videolan.tools.AppScope
 import org.videolan.tools.CloseableUtils
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.REMOTE_ACCESS_FILE_BROWSER_CONTENT
 import org.videolan.tools.REMOTE_ACCESS_LOGS
 import org.videolan.tools.REMOTE_ACCESS_NETWORK_BROWSER_CONTENT
@@ -183,7 +184,8 @@ fun Route.authenticatedFileRouting(appContext: Context, scope: CoroutineScope, s
             val file = File(filePath)
             if (file.exists()) {
                 call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, file.name).toString())
-                call.respondFile(File(filePath))
+                call.respondText(LogSecrets.textOf(file))   // (VLC Redesign: one an earlier version wrote has the logins in it)
+                return@get
             }
         }
         call.respond(HttpStatusCode.NotFound, "")
@@ -212,12 +214,12 @@ fun Route.authenticatedFileRouting(appContext: Context, scope: CoroutineScope, s
         }
 
         val feedbackType = formParameters.get("type")?.toInt() ?: 0
-        val includeML = formParameters.get("includeML") == "true"
+        // (VLC Redesign: no "includeML": the library's database has every stream's full address, a login in it too)
         val includeLogs = formParameters.get("includeLogs") == "true"
         val subject = formParameters.get("subject") ?: ""
         val message = formParameters.get("message") ?: ""
 
-        if ((includeLogs || includeML) && !settings.getBoolean(REMOTE_ACCESS_LOGS, false)) {
+        if (includeLogs && !settings.getBoolean(REMOTE_ACCESS_LOGS, false)) {
             call.respond(HttpStatusCode.Forbidden)
             return@post
         }
@@ -232,28 +234,18 @@ fun Route.authenticatedFileRouting(appContext: Context, scope: CoroutineScope, s
             File(externalPath).mkdirs()
             RemoteAccessServer.getInstance(appContext).gatherLogs(logcatZipPath)
         }
-        val dbPath = "$externalPath${Medialibrary.VLC_MEDIA_DB_NAME}"
-
-        //generate ML
-        if (includeML) {
-            File(externalPath).mkdirs()
-            val db = File(appContext.getDir("db", Context.MODE_PRIVATE).toString() + Medialibrary.VLC_MEDIA_DB_NAME)
-            val dbFile = File(dbPath)
-            FileUtils.copyFile(db, dbFile)
-        }
 
         //Zip needed files
-        if (File(logcatZipPath).exists() || File(dbPath).exists()) {
+        if (File(logcatZipPath).exists()) {
             zipFile = "feedback_report.zip"
             val dbZipPath = "$externalPath/$zipFile"
             val filesToZip = mutableListOf<String>()
             if (File(logcatZipPath).exists()) filesToZip.add(logcatZipPath)
-            if (File(dbPath).exists()) filesToZip.add(dbPath)
             FileUtils.zip(filesToZip.toTypedArray(), dbZipPath)
             filesToZip.forEach { FileUtils.deleteFile(it) }
         }
 
-        // VLC Redesign: this is not VideoLAN's app, so its reports (with the logs and, when asked, the library) do not
+        // VLC Redesign: this is not VideoLAN's app, so its reports (with the logs) do not
         // go to VideoLAN's support mail: the page gets no address (its mail opens without one) and the message
         // starts with where a problem of this app is reported.
         val completeMessage = "Report a problem of VLC Media Player Redesign at https://github.com/KuchiSofts/vlc-redesign/issues\r\n\r\n$message\r\n\r\n${FeedbackUtil.generateUsefulInfo(appContext)}"

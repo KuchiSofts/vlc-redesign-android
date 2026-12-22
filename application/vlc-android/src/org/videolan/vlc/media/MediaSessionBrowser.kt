@@ -68,6 +68,7 @@ import org.videolan.vlc.media.MediaUtils.getMediaSubtitle
 import org.videolan.vlc.util.TextUtils
 import org.videolan.vlc.util.ThumbnailsProvider
 import org.videolan.vlc.util.isSchemeStreaming
+import org.videolan.vlc.util.publicTitle
 
 /**
  * The mediaId used in the media session browser is defined as an opaque string token which is left
@@ -480,7 +481,7 @@ class MediaSessionBrowser {
                     MediaLibraryItem.TYPE_MEDIA -> {
                         val media = libraryItem as MediaWrapper
                         when {
-                            media.type == MediaWrapper.TYPE_STREAM -> media.uri.toString()
+                            media.type == MediaWrapper.TYPE_STREAM -> media.uri.host.orEmpty()   // (VLC Redesign: no login on a car's screen)
                             parentId.startsWith(ID_ALBUM) -> getMediaSubtitle(media)
                             else -> TextUtils.separatedString(getMediaArtist(context, media), getMediaAlbum(context, media))
                         }
@@ -596,7 +597,7 @@ class MediaSessionBrowser {
                  * The media URI not used in the browser and takes up a significant number of bytes.
                  */
                 val description = MediaDescriptionCompat.Builder()
-                        .setTitle(libraryItem.title)
+                        .setTitle((libraryItem as? MediaWrapper)?.takeIf { it.type == MediaWrapper.TYPE_STREAM }?.publicTitle ?: libraryItem.title)
                         .setSubtitle(if (forSearch) "$mediaType ${TextUtils.SEPARATOR} $subtitle" else subtitle)
                         .setIconUri(iconUri)
                         .setMediaId(mediaId)

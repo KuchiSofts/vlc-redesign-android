@@ -56,7 +56,7 @@ class LogSecretsTest {
             Triple("a%20b.mp4?t=x", "http://h/a%20b.mp4?t=x", "a b.mp4"),
             Triple("?token=abc", "http://u:pw@h:8099/?token=abc", "h:8099"),
             Triple("u:pw@h?token=abc", "http://u:pw@h?token=abc", "h"),
-            Triple("100%?t=x", "http://h/100%?t=x", "100%"),
+            Triple("100%?t=x", "http://h/100%?t=x", "100%"), Triple("caf\u00e9.mp4?token=abc", "http://h/caf%E9.mp4?token=abc", "caf\ufffd.mp4"),
             // (no name in the path: the app's title was the address, cut at its last ".")
             Triple("http://u:pw@10.0.2", "http://u:pw@10.0.2.2:8099/", "10.0.2.2:8099"), Triple("rtsp://u:pw@cam", "rtsp://u:pw@cam", "cam"),
             // a name of its own, a file, a link without a query: as they are
@@ -64,6 +64,21 @@ class LogSecretsTest {
             Triple("a?b.mp4", "file:///sdcard/a%3Fb.mp4", "a?b.mp4"), Triple("clip.mp4", "http://h/clip.mp4", "clip.mp4"),
         )) assertEquals(wanted, LogSecrets.nameOf(title, address))
         assertEquals(null, LogSecrets.nameOf(null, link))
+    }
+
+    @Test
+    fun anAddressWithALoginIsToldFromAFile() {
+        for (address in listOf("http://u:pw@h/a.mp4", "https://token@h/a.mp4", "http://h/movie/user/pass/1.mp4", "http://h/a.mp4?token=abc", "smb://u:pw@nas/a.mkv", "FTP://u:pw@nas/a.mkv",
+            "http://h/pl/a1b2c3d4e5f6/a.m3u8")) assertTrue(address, LogSecrets.isIn(address))
+        for (address in listOf("file:///storage/1A2B-3C4D/Movies/Film.mkv", "file:///storage/emulated/0/Movies/Film_2024_1080p/Film.mkv", "file:///storage/emulated/0/Series/Friends/S01/ep1.mkv",
+            "smb://nas/Videos/Anime/01.mkv", "smb://bob@nas/Videos/a.mkv", "file:///sdcard/a:b@c.mkv", "content://media/external/video/12", "http://nas/films/Film.mkv", "/sdcard/a.mkv")) assertFalse(address, LogSecrets.isIn(address))
+    }
+
+    @Test
+    fun anExportedAddressHasNoLogin() {
+        for ((text, wanted) in listOf("smb://bob:pw@nas/films" to "smb://nas/films", "[{\"id\":\"smb:\\/\\/bob:pw@nas\\/films\",\"title\":\"a@b\"}]" to "[{\"id\":\"smb:\\/\\/nas\\/films\",\"title\":\"a@b\"}]",
+            "home,folder|smb://bob@nas/a,folder|ftp://x:y@h/b" to "home,folder|smb://nas/a,folder|ftp://h/b", "http://h/a@b" to "http://h/a@b", "bob@example" to "bob@example"))
+            assertEquals(wanted, LogSecrets.withoutLogin(text))
     }
 
     @Test

@@ -24,4 +24,5 @@
     <!-- VLC Redesign: Remote Access: its key and the sessions of the browsers let in -->
     <exclude domain="file" path=".keystore"/>
     <exclude domain="file" path="server"/>
+    <exclude domain="sharedpref" path="rd_remote_access.xml"/>
 </full-backup-content>

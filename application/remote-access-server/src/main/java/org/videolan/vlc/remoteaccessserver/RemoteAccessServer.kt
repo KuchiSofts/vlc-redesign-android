@@ -457,12 +457,12 @@ class RemoteAccessServer(private val context: Context) : PlaybackService.Callbac
 
         try {
             // securely use a random password to store the key in BC keystore
-            if (settings.getString(KEYSTORE_PASSWORD, "").isNullOrBlank()) {
+            if (Settings.getRemoteAccess(context).getString(KEYSTORE_PASSWORD, "").isNullOrBlank()) {
                 // No password saved. generate a password, encrypt it and save it to the preferences
-                settings.putSingle(KEYSTORE_PASSWORD, SecretGenerator.encryptData(context, SecretGenerator.generateRandomString()))
+                Settings.getRemoteAccess(context).putSingle(KEYSTORE_PASSWORD, SecretGenerator.encryptData(context, SecretGenerator.generateRandomString()))
             }
             // retrieve the password from the saved preferences
-            return SecretGenerator.decryptData(context, settings.getString(KEYSTORE_PASSWORD, "")!!).toCharArray()
+            return SecretGenerator.decryptData(context, Settings.getRemoteAccess(context).getString(KEYSTORE_PASSWORD, "")!!).toCharArray()
         } catch (e: Exception) {
             Log.e(TAG, e.message, e)
             if (attempts > 2) throw RuntimeException("Cannot retrieve the keystore password", e)
@@ -470,7 +470,7 @@ class RemoteAccessServer(private val context: Context) : PlaybackService.Callbac
         if (attempts > 1) {
             //failed more than once. Let's try again by resetting everything to default
             SecretGenerator.removeKeys(context)
-            settings.edit().remove(KEYSTORE_PASSWORD).commit()
+            Settings.getRemoteAccess(context).edit().remove(KEYSTORE_PASSWORD).commit()
         }
         return retrieveKeystorePassword(attempts + 1)
     }
@@ -556,15 +556,15 @@ class RemoteAccessServer(private val context: Context) : PlaybackService.Callbac
                 install(Sessions) {
 
                     //get the encryption / signing keys and generate them if they don't exist
-                    var encryptKey = settings.getString(KEY_COOKIE_ENCRYPT_KEY, "") ?: ""
+                    var encryptKey = Settings.getRemoteAccess(context).getString(KEY_COOKIE_ENCRYPT_KEY, "") ?: ""
                     if (encryptKey.isBlank()) {
                         encryptKey = SecretGenerator.generateRandomAlphanumericString(32)
-                        settings.putSingle(KEY_COOKIE_ENCRYPT_KEY, encryptKey)
+                        Settings.getRemoteAccess(context).putSingle(KEY_COOKIE_ENCRYPT_KEY, encryptKey)
                     }
-                    var signkey = settings.getString(KEY_COOKIE_SIGN_KEY, "") ?: ""
+                    var signkey = Settings.getRemoteAccess(context).getString(KEY_COOKIE_SIGN_KEY, "") ?: ""
                     if (signkey.isBlank()) {
                         signkey = SecretGenerator.generateRandomAlphanumericString(32)
-                        settings.putSingle(KEY_COOKIE_SIGN_KEY, signkey)
+                        Settings.getRemoteAccess(context).putSingle(KEY_COOKIE_SIGN_KEY, signkey)
                     }
 
                     cookie<UserSession>("user_session", directorySessionStorage(File("${context.filesDir.path}/server/cache"), true)) {
@@ -970,7 +970,12 @@ class RemoteAccessServer(private val context: Context) : PlaybackService.Callbac
                 }
             }
 
+            // (VLC Redesign: the logs are read and written: not on the main thread)
             override fun onSaved(success: Boolean, path: String) {
+                AppScope.launch(Dispatchers.IO) { collect(success, path) }
+            }
+
+            private fun collect(success: Boolean, path: String) {
                 if (!success) {
                     client?.stop()
                     waitForClient = false

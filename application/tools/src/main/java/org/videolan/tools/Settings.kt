@@ -96,6 +96,25 @@ object Settings : SingletonHolder<SharedPreferences, Context>({ init(it.applicat
         audioControlsChangeListener = null
     }
 
+    private var remoteAccess: SharedPreferences? = null
+
+    /**
+     * VLC Redesign: the keys of Remote Access and the sessions of the browsers let in: in a file of their own, which no
+     * backup takes (xml/data_extraction_rules.xml). Those an earlier version kept with the settings move there once.
+     */
+    @Synchronized
+    fun getRemoteAccess(context: Context): SharedPreferences = remoteAccess ?: run {
+        val own = context.applicationContext.getSharedPreferences("rd_remote_access", Context.MODE_PRIVATE)
+        val settings = getInstance(context)
+        val moved = arrayOf(KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME, KEY_VALID_SESSIONS)
+            .filter { settings.contains(it) }
+        if (moved.isNotEmpty()) {
+            val written = own.edit().apply { moved.forEach { if (!own.contains(it)) putString(it, settings.getString(it, null)) } }.commit()
+            if (written) settings.edit().apply { moved.forEach { remove(it) } }.apply()
+        }
+        own.also { remoteAccess = it }
+    }
+
     /**
      * Get the list of keys to blacklist for the backup/restore process
      *
@@ -104,6 +123,7 @@ object Settings : SingletonHolder<SharedPreferences, Context>({ init(it.applicat
         //last playlist
         KEY_CURRENT_AUDIO, KEY_CURRENT_MEDIA, KEY_CURRENT_MEDIA_RESUME, KEY_AUDIO_LAST_PLAYLIST,
         KEY_MEDIA_LAST_PLAYLIST, KEY_MEDIA_LAST_PLAYLIST_RESUME, KEY_CURRENT_AUDIO_RESUME_THUMB,
+        KEY_CURRENT_AUDIO_RESUME_TITLE, KEY_CURRENT_AUDIO_RESUME_ARTIST,
         POSITION_IN_MEDIA_LIST, POSITION_IN_AUDIO_LIST, POSITION_IN_SONG, POSITION_IN_MEDIA,
         //Remote access
         KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME, KEY_VALID_SESSIONS,

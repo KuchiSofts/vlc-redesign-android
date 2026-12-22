@@ -84,6 +84,7 @@ import org.videolan.vlc.providers.medialibrary.VideosProvider
 import org.videolan.vlc.util.EqualizerExport
 import org.videolan.vlc.util.EqualizerUtil
 import org.videolan.vlc.util.FileUtils
+import org.videolan.vlc.util.OnlineSubtitles
 import org.videolan.vlc.util.VersionMigration
 import org.videolan.vlc.util.share
 import java.io.BufferedWriter
@@ -340,9 +341,10 @@ object PreferenceParser {
     fun getChangedPrefsJson(context: Context, mailed: Boolean = false):String  {
         val settingsEntries = arrayListOf<SettingEntry>()
         Settings.getInstance(context).all.forEach { setting ->
-            if (setting.key !in Settings.getRestoreBlacklist())
+            // (VLC Redesign: an old export may bring the account of OpenSubtitles.com in, none takes it out)
+            if (setting.key !in Settings.getRestoreBlacklist() && setting.key !in setOf(OnlineSubtitles.KEY_OSCOM_KEY, OnlineSubtitles.KEY_OSCOM_USER, OnlineSubtitles.KEY_OSCOM_PASSWORD))
                 setting.value?.let { value ->
-                    val it = if (mailed && value is String) LogSecrets.hide(value) else value
+                    val it = if (value !is String) value else if (mailed) LogSecrets.hide(value) else LogSecrets.withoutLogin(value)
                     settingsEntries.add(SettingEntry(setting.key, it, SettingType.getFromAny(it)))
                 }
         }
