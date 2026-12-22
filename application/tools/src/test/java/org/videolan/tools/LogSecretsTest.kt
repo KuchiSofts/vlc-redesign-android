@@ -83,7 +83,10 @@ class LogSecretsTest {
 
     @Test
     fun exportedOptionsHaveNoPassword() {
-        for ((text, wanted) in listOf("--smb-user=bob --smb-pwd=hide1 -vv" to "--smb-user=bob  -vv", "--no-spu\n--sout-http-pwd=\"hide 2\"\n:rtsp-pwd=hide3" to "--no-spu\n\n", "--ftp-pwd hide4 --loop" to " --loop",
+        for ((text, wanted) in listOf("--smb-user=bob --smb-pwd=hide1 -vv" to "--smb-user=bob ", "--no-spu\n--sout-http-pwd=\"hide 2\"\n:rtsp-pwd=hide3" to "--no-spu\n\n", "--ftp-pwd hide4\n--loop" to "\n--loop",
+            "--smb-pwd=my hide5\n--no-spu" to "\n--no-spu", "--smb-pwd=\"hide6\n--sub-filter=x\n--foo=\"y\"" to "\n--sub-filter=x\n--foo=\"y\"", "--smb-pwd\nhide7\n-v" to "\n-v", "--smb-pwd=a,hide8;c" to "",
+            "--sout=#std{access=http{user=bob,pwd=hide9},mux=ts}" to "--sout=#std{access=http{user=bob,pwd=},mux=ts}", "--sout=#x{password=\"a,hide10\",b=c}" to "--sout=#x{password=,b=c}",
+            "--http-proxy=http://bob:p#hide11@host" to "--http-proxy=http://host",
             "--key-play=Space --no-video-title-show" to "--key-play=Space --no-video-title-show")) assertEquals(wanted, LogSecrets.withoutPasswords(text))
     }
 

@@ -68,13 +68,18 @@ object LogSecrets {
 
     // (as JSON writes it too: "smb:\/\/user@nas")
     private val login = Regex("(://|:\\\\/\\\\/)[^/?#\\\\\"\\s]*@")
-    private val passwordOption = Regex("(?i)(^|\\s)[-:]+[\\w-]*(?:password|passwd|passphrase|pwd|token|secret)[\\w-]*(?:=|\\s+(?![-:]))(?:\"[^\"]*\"|'[^']*'|\\S+)")
+    // (one option a line, as the app reads them: a password may have spaces and quotes in it)
+    private const val SECRET = "[\\w-]*(?:password|passwd|passphrase|pwd|token|secret)[\\w-]*"
+    private val passwordOption = Regex("(?i)(^|\\s)[-:]+$SECRET(?:=|\\s+(?![-:])).*")
+    // #std{access=http{user=...,pwd=...}}
+    private val chained = Regex("(?i)([\\{,]\\s*$SECRET=)(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^,\\}\\n]*)")
+    private val anyLogin = Regex("://[^\\s]*@")
 
     /** A setting that names an address (a pinned folder), without the login in it. */
     fun withoutLogin(text: String) = text.replace(login, "$1")
 
     /** libVLC's options, without those that give a password: "--smb-pwd=...". */
-    fun withoutPasswords(options: String) = options.replace(passwordOption, "$1")
+    fun withoutPasswords(options: String) = options.replace(passwordOption, "$1").replace(chained, "$1").replace(anyLogin, "://")
 
     /** A log an earlier version wrote as it was, before it is sent. */
     fun textOf(file: File) = file.readLines().joinToString("\n", postfix = "\n") { hide(it) }
