@@ -45,6 +45,7 @@ import org.json.JSONObject
 import org.videolan.vlc.R
 import org.videolan.vlc.livetv.CatalogHealth
 import org.videolan.vlc.livetv.LiveTv
+import org.videolan.vlc.livetv.RadioBrowser
 import org.videolan.vlc.livetv.SourceConfig
 import org.videolan.vlc.livetv.SourceStatus
 import org.videolan.vlc.livetv.TvAccounts
@@ -750,7 +751,7 @@ class TvSourcesDialog : DialogFragment() {
             if (s.kind != "account") {
                 val acts = TvFlow(ctx, ctx.tvPx(6f), ctx.tvPx(6f))
                 if (s.autoFound > 0) acts.addView(ctx.tvButton(getString(R.string.rd_tv_remove_found_guide)) { LiveTv.removeAutoGuide(s.id) }, wrap())
-                else acts.addView(ctx.tvButton(getString(R.string.rd_tv_find_guide)) { LiveTv.autoGuide(s.id) }.usable(s.enabled && !s.autoBusy && s.channels > 0), wrap())
+                else if (!RadioBrowser.isRadio(LiveTv.source(s.id)?.url ?: "")) acts.addView(ctx.tvButton(getString(R.string.rd_tv_find_guide)) { LiveTv.autoGuide(s.id) }.usable(s.enabled && !s.autoBusy && s.channels > 0), wrap())
                 card.addView(acts, gap(ctx, 8f))
             }
             for (g in s.guides) card.addView(guideRow(ctx, s, g), gap(ctx, 8f))
@@ -1031,8 +1032,8 @@ class TvSourcesDialog : DialogFragment() {
         val dead = health.filterValues { it.notAnswering }.keys
         val shown = all.filter { o ->
             val isGuide = o.optString("kind") == "epg"
-            if (cFeature == "rec") return@filter TvCatalogRules.recommended(o, cc, langs, o.optString("id") in dead) &&
-                (q.isEmpty() || o.optString("name").lowercase().contains(q) || o.optString("description").lowercase().contains(q))
+            // (what is typed is looked for in the whole catalog, not among the recommended ones only)
+            if (cFeature == "rec" && q.isEmpty()) return@filter TvCatalogRules.recommended(o, cc, langs, o.optString("id") in dead)
             (if (cFeature == "guides") isGuide else !isGuide) &&
             (q.isEmpty() || o.optString("name").lowercase().contains(q) || o.optString("description").lowercase().contains(q)) &&
             (cLanguage.isEmpty() || strings(o, "languages").contains(cLanguage)) &&

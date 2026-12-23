@@ -242,7 +242,7 @@ object LiveTv {
                 s.name = o.optString("name")
                 s.kind = o.optString("kind", "m3u")
                 s.url = s.read("url", o.optString("url"), TvNet::decrypt)
-                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty()) s.epg.add(it) } } }
+                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.epg) s.epg.add(it) } } }
                 s.server = s.read("server", o.optString("server"), TvNet::unseal)
                 clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
                 s.username = o.optString("username")
@@ -258,7 +258,7 @@ object LiveTv {
                 s.token = s.read("token", o.optString("token"), TvNet::decrypt)
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
-                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty()) s.guidesOff.add(it) } } }
+                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.guidesOff) s.guidesOff.add(it) } } }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -581,7 +581,7 @@ object LiveTv {
             val playlist: Playlist
             val webList = cfg.url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
             if (RadioBrowser.isRadio(cfg.url)) {
-                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { RadioBrowser.parse(it) }
+                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { RadioBrowser.parse(it, cfg.url) }
             } else if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
                 // an HLS address (or a stream) is one channel, not a list
                 playlist = Playlist().apply { channels.add(Channel().also { it.name = cfg.name.ifEmpty { TvNet.hostOf(cfg.url) }; it.url = cfg.url }) }
@@ -783,7 +783,7 @@ object LiveTv {
                 if (!s.enabled) continue
                 val st = states[s.id] ?: continue
                 for (u in guideUrlsOf(s, st)) if (wanted.none { it.url == u }) wanted.add(Wanted(u, s.id))
-                for (c in st.channels) for (k in keysOf(s.id, st, c)) filter.keys.add(k)
+                if (!guideless(s)) for (c in st.channels) for (k in keysOf(s.id, st, c)) filter.keys.add(k)
             }
             // a paid guide (Schedules Direct) is for the channels of every source: its programmes are named by them
             if (sources.any { it.enabled && it.kind == "account" && it.accountType == "schedulesdirect" })
@@ -1002,6 +1002,9 @@ object LiveTv {
     }
 
     /** The channels of every source in order, each with its guide (its sources' guides first). */
+    /** Internet radio without a guide of its own: its stations are not looked up in the guides of TV channels. */
+    private fun guideless(s: SourceConfig) = RadioBrowser.isRadio(s.url) && s.epg.isEmpty()
+
     private fun rebuild(loaded: Boolean = true) {
         val out = ArrayList<TvChannel>()
         val guideIds = guideIds()
@@ -1031,7 +1034,7 @@ object LiveTv {
                     val shift = if (c.guideShiftSecs == 0) (st.autoKeys[identOf(c)]?.second ?: 0) * 3600 else 0
                     var found: List<Entry>? = null
                     var desc = ""
-                    for (g in mine) {
+                    if (!guideless(s) || !guideIds[key].isNullOrEmpty()) for (g in mine) {
                         var f: List<Entry>? = null
                         for (k in keys) { f = g.byKey[k]; if (f != null) break }
                         if (f == null) for (k in keys) {

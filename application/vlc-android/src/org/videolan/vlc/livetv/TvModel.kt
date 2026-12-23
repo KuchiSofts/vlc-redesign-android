@@ -192,7 +192,7 @@ class SourceConfig {
 
     /** a value to store: the one that could not be read when there is no newer one */
     fun write(key: String, value: String, seal: (String) -> String): String =
-        if (value.isEmpty()) unread[key]?.firstOrNull() ?: "" else seal(value)
+        if (value.isEmpty()) unread[key]?.firstOrNull() ?: "" else { unread.remove(key); seal(value) }
 
     /** an account's PIN, API key, access code, guide link and sign-in token (secrets), its user's id, the token's end */
     var pin = ""

@@ -1,6 +1,7 @@
 package org.videolan.vlc.livetv
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -20,6 +21,19 @@ class RadioBrowserTest {
         assertEquals(listOf("", "News", "News"), list.map { it.group })
         assertEquals("", list[1].logo)
         assertTrue(list.all { it.radio })
+    }
+
+    @Test
+    fun aKindOfMusicIsNotAdultAndTheCountryIsNoGroup() {
+        val il = RadioBrowser.entries(Locale.ENGLISH).single { it.getString("id") == "radio-browser-il" }.getString("url")
+        val list = RadioBrowser.parse(("stationuuid,name,url,tags\n" +
+            "u1,Beam FM - Adult Hits,http://a.example/1,\"israel,adult contemporary\"\n" +
+            "u2,Two,http://a.example/2,\"Israel,il,adult contemporary\"\n" +
+            "u3,Three,http://a.example/3,xxx\n").reader(), il).channels
+        assertEquals(listOf(false, false, true), list.map { it.adult })
+        assertEquals(listOf("u1", "u2", "u3"), list.map { it.tvgId })
+        assertEquals("Adult contemporary", list[0].group)
+        assertFalse(list.any { it.group == "Israel" })
     }
 
     @Test

@@ -124,6 +124,8 @@ object TvNet {
                     progress?.invoke(received, total)
                 }
             }
+            // (a server that answers with nothing for once does not empty the list or the guide that is there)
+            if (tmp.length() == 0L && file.length() > 0) throw IOException("the server sent nothing")
             if (!tmp.renameTo(file)) {
                 file.delete()
                 if (!tmp.renameTo(file)) throw IOException("the file cannot be written")

@@ -18,6 +18,9 @@ object RadioBrowser {
     private const val STATIONS = "https://radio.videolan.org/csv/stations/bycountrycodeexact/"
     const val CATEGORY = "radio"
 
+    // ("adult contemporary", "adult hits": kinds of music, half of the big stations)
+    private val ADULT_MUSIC = Regex("\\badults?\\b", RegexOption.IGNORE_CASE)
+
     fun isRadio(url: String) = url.startsWith(STATIONS)
 
     /** An entry of the catalog for each country (shortcut: the 5,000 best liked stations of one; only the USA and
@@ -29,24 +32,29 @@ object RadioBrowser {
             .put("countries", JSONArray().put(cc)).put("categories", JSONArray().put(CATEGORY)).put("price", "free")
     }
 
-    fun parse(input: Reader): Playlist {
+    /** The stations of a country, whose [address] names it. */
+    fun parse(input: Reader, address: String = ""): Playlist {
         val list = Playlist()
         val names = record(input) ?: return list.apply { error = "no channels" }
         val name = names.indexOf("name"); val url = names.indexOf("url_resolved"); val given = names.indexOf("url")
-        val logo = names.indexOf("favicon"); val tags = names.indexOf("tags")
+        val logo = names.indexOf("favicon"); val tags = names.indexOf("tags"); val id = names.indexOf("stationuuid")
+        // the country's own name says nothing of a station in its list
+        val country = Locale("", address.removePrefix(STATIONS).substringBefore('?'))
+        val own = setOf(country.country, country.getDisplayCountry(Locale.ENGLISH), runCatching { country.isO3Country }.getOrDefault(""),
+            if (country.country == "GB") "uk" else "").map { it.lowercase(Locale.ROOT) }
         val tagsOf = ArrayList<List<String>>()
         while (true) {
             val r = record(input) ?: break
             // (the server writes "null" for what it does not know)
             fun field(i: Int) = r.getOrNull(i)?.trim()?.replace('\n', ' ')?.takeIf { it != "null" } ?: ""
-            val address = field(url).ifEmpty { field(given) }
-            if (!address.startsWith("http://", true) && !address.startsWith("https://", true)) continue
+            val stream = field(url).ifEmpty { field(given) }
+            if (!stream.startsWith("http://", true) && !stream.startsWith("https://", true)) continue
             list.channels.add(Channel().apply {
-                this.name = field(name).ifEmpty { address.substringAfter("://").substringBefore('/') }
-                this.url = address; this.logo = field(logo); radio = true
-                adult = M3u.looksAdult(field(tags), this.name)
+                this.name = field(name).ifEmpty { stream.substringAfter("://").substringBefore('/') }
+                tvgId = field(id); this.url = stream; this.logo = field(logo); radio = true
+                adult = M3u.looksAdult(field(tags).replace(ADULT_MUSIC, ""), this.name.replace(ADULT_MUSIC, ""))
             })
-            tagsOf.add(field(tags).split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+            tagsOf.add(field(tags).split(',').map { it.trim() }.filter { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in own }.distinct())
         }
         // (a station has many tags, most of them its own: its group is the one the most stations here share)
         val count = tagsOf.flatten().groupingBy { it }.eachCount()
