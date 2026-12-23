@@ -132,6 +132,11 @@ object Xtream {
     fun guideUrl(account: Account) =
         "${normalizeServer(account.server)}/xmltv.php?username=${M3u.encode(account.username)}&password=${M3u.encode(account.password)}"
 
+    /** the account's answer without the user name and password it repeats, to keep on the disk */
+    fun withoutLogin(json: String): String = try {
+        JSONObject(json).also { it.optJSONObject("user_info")?.run { remove("username"); remove("password") } }.toString()
+    } catch (e: Exception) { "{}" }
+
     fun parseAccountInfo(json: String): AccountInfo {
         val info = AccountInfo()
         val root = try { JSONObject(json) } catch (e: Exception) {

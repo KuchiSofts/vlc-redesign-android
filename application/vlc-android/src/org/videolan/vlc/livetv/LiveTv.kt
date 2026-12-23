@@ -241,24 +241,24 @@ object LiveTv {
                 s.id = o.optString("id")
                 s.name = o.optString("name")
                 s.kind = o.optString("kind", "m3u")
-                s.url = TvNet.decrypt(o.optString("url"))
-                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); TvNet.unseal(e.optString(j)).let { if (it.isNotEmpty()) s.epg.add(it) } } }
-                s.server = TvNet.unseal(o.optString("server"))
-                clear = clear || '@' in o.optString("server")
+                s.url = s.read("url", o.optString("url"), TvNet::decrypt)
+                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty()) s.epg.add(it) } } }
+                s.server = s.read("server", o.optString("server"), TvNet::unseal)
+                clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
                 s.username = o.optString("username")
-                s.password = TvNet.decrypt(o.optString("password"))
+                s.password = s.read("password", o.optString("password"), TvNet::decrypt)
                 s.catalogId = o.optString("catalogId")
                 s.enabled = o.optBoolean("enabled", true)
                 s.useHeaderGuides = o.optBoolean("useHeaderGuides", true)
                 s.accountType = o.optString("accountType")
-                s.pin = TvNet.decrypt(o.optString("pin"))
-                s.key = TvNet.decrypt(o.optString("key"))
-                s.code = TvNet.decrypt(o.optString("code"))
-                s.guideUrl = TvNet.decrypt(o.optString("guideUrl"))
-                s.token = TvNet.decrypt(o.optString("token"))
+                s.pin = s.read("pin", o.optString("pin"), TvNet::decrypt)
+                s.key = s.read("key", o.optString("key"), TvNet::decrypt)
+                s.code = s.read("code", o.optString("code"), TvNet::decrypt)
+                s.guideUrl = s.read("guideUrl", o.optString("guideUrl"), TvNet::decrypt)
+                s.token = s.read("token", o.optString("token"), TvNet::decrypt)
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
-                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); TvNet.unseal(e.optString(j)).let { if (it.isNotEmpty()) s.guidesOff.add(it) } } }
+                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty()) s.guidesOff.add(it) } } }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -268,7 +268,8 @@ object LiveTv {
                 if (s.id.isNotEmpty() && list.none { sameSource(it, s) }) list.add(s) else if (s.id.isNotEmpty()) twice.add(s.id)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "the sources could not be read", e)
+            // (its text would have the whole file in it)
+            Log.w(TAG, "the sources could not be read: ${e.javaClass.simpleName}")
         }
         synchronized(lock) {
             sources.clear()
@@ -279,11 +280,14 @@ object LiveTv {
             Log.i(TAG, "${twice.size} sources added twice were let go")
             saveConfig()
             for (id in twice) sourceDir(id).deleteRecursively()
-        } else if (clear) saveConfig() // (links an older version kept as they are)
+        } else if (clear) guarded { saveConfig() } // (links an older version kept as they are; no room for it: the next start)
     }
 
     /** the sources are read (a source added or changed goes in the list at once, before the worker gets to it) */
     @Volatile private var configLoaded = false
+
+    /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
+    private fun holdsLogin(address: String) = '@' in address || '?' in address
 
     private fun saveConfig() = synchronized(configFile) { writeConfig() }
 
@@ -297,14 +301,14 @@ object LiveTv {
                 put("id", s.id); put("name", s.name); put("kind", s.kind)
                 // the secrets encrypted by the keystore: a playlist's or a guide's link often holds a token, a server's
                 // address can hold a login (one without stays readable, should the keystore's key be lost)
-                put("url", TvNet.encrypt(s.url))
-                put("epg", JSONArray(s.epg.map { TvNet.seal(it) }))
-                put("server", if ('@' in s.server) TvNet.seal(s.server) else s.server); put("username", s.username); put("password", TvNet.encrypt(s.password))
+                put("url", s.write("url", s.url, TvNet::encrypt))
+                put("epg", JSONArray(s.epg.map { TvNet.seal(it) } + (s.unread["epg"] ?: emptyList())))
+                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
                 put("catalogId", s.catalogId); put("enabled", s.enabled); put("useHeaderGuides", s.useHeaderGuides)
                 // an account's secrets as the password: encrypted, never in the settings' copy
-                put("accountType", s.accountType); put("pin", TvNet.encrypt(s.pin)); put("key", TvNet.encrypt(s.key))
-                put("code", TvNet.encrypt(s.code)); put("guideUrl", TvNet.encrypt(s.guideUrl)); put("token", TvNet.encrypt(s.token))
-                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) }))
+                put("accountType", s.accountType); put("pin", s.write("pin", s.pin, TvNet::encrypt)); put("key", s.write("key", s.key, TvNet::encrypt))
+                put("code", s.write("code", s.code, TvNet::encrypt)); put("guideUrl", s.write("guideUrl", s.guideUrl, TvNet::encrypt)); put("token", s.write("token", s.token, TvNet::encrypt))
+                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) } + (s.unread["guidesOff"] ?: emptyList())))
                 s.autoGuide?.let { a -> put("autoGuide", JSONObject().put("found", a.found).put("total", a.total).put("guides", JSONArray(a.guides)).put("at", a.at)) }
                 put("autoGuideOff", s.autoGuideOff)
             })
@@ -324,7 +328,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread)
     }
 
     /**
@@ -348,9 +352,9 @@ object LiveTv {
         }
     }
 
-    /** the same source: the same catalog entry, or the same address and account */
+    /** the same source: the same catalog entry, or the same address and account (not known of one not read) */
     private fun sameSource(a: SourceConfig, b: SourceConfig) = (a.catalogId.isNotEmpty() && a.catalogId == b.catalogId) ||
-        (a.kind == b.kind && a.url == b.url && a.server == b.server && a.username == b.username && a.accountType == b.accountType)
+        (a.unread.isEmpty() && b.unread.isEmpty() && a.kind == b.kind && a.url == b.url && a.server == b.server && a.username == b.username && a.accountType == b.accountType)
 
     /** the source in the list (false: it is there already) */
     private fun putSource(config: SourceConfig): Boolean {
@@ -370,7 +374,7 @@ object LiveTv {
                         if (config.code.isEmpty()) config.code = old.code
                         // a sign-in of another account, or another server: its token let go
                         if (config.server != old.server || config.username != old.username || config.password != old.password || config.key != old.key) {
-                            config.token = ""; config.userId = ""; config.tokenUntil = 0
+                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
@@ -610,7 +614,7 @@ object LiveTv {
                     st.error = parsed.error
                     if (!liveFile.exists()) return false
                 } else {
-                    infoFile.writeText(info)
+                    infoFile.writeText(Xtream.withoutLogin(info))
                     catsFile.writeText(TvNet.fetch(app, Xtream.apiUrl(account, "get_live_categories"), quit))
                     progress(cfg.id, "playlist", 0)
                     TvNet.download(app, Xtream.apiUrl(account, "get_live_streams"), liveFile, quit) { r, _ -> progress(cfg.id, "playlist", r) }
@@ -653,7 +657,7 @@ object LiveTv {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
                 if (json) file.writeText(channelsJson(loaded.channels).toString()) else file.writeText(loaded.playlist)
-                File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides)).put("jsonGuide", loaded.jsonGuide).toString())
+                File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides.map { TvNet.seal(it) })).put("jsonGuide", loaded.jsonGuide).toString())
                 st.error = ""
                 st.refused = false
                 // its token (Jellyfin, Emby, NextPVR's session, HDHomeRun's DeviceAuth, Schedules Direct's)
@@ -679,7 +683,7 @@ object LiveTv {
         }
         val info = try { JSONObject(File(dir, "account.json").readText()) } catch (e: Exception) { JSONObject() }
         st.jsonGuide = info.optBoolean("jsonGuide", json)
-        val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) }.filter { it.isNotEmpty() } } ?: emptyList()
         st.headerGuides = own + if (st.jsonGuide) listOf(ACCOUNT_GUIDE + cfg.id) else emptyList()
         st.channels = if (!file.exists()) emptyList() else if (json) channelsOf(JSONObject(file.readText())) else {
             val playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { M3u.parse(it, cfg.url.ifEmpty { cfg.server }) }
@@ -1180,7 +1184,7 @@ object LiveTv {
     fun signOut(id: String) {
         post {
             synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
+                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
                 states[id]?.let { it.check = null; it.refused = false }
             }
             saveConfig()
