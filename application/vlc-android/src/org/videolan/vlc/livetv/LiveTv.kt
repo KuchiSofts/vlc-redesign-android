@@ -231,6 +231,7 @@ object LiveTv {
         val file = File(dataDir, "sources.json")
         val list = ArrayList<SourceConfig>()
         val twice = ArrayList<String>()
+        var clear = false
         if (file.exists()) try {
             val root = JSONObject(file.readText())
             val a = root.optJSONArray("sources") ?: JSONArray()
@@ -241,8 +242,9 @@ object LiveTv {
                 s.name = o.optString("name")
                 s.kind = o.optString("kind", "m3u")
                 s.url = TvNet.decrypt(o.optString("url"))
-                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) s.epg.add(e.optString(j)) }
-                s.server = o.optString("server")
+                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); TvNet.unseal(e.optString(j)).let { if (it.isNotEmpty()) s.epg.add(it) } } }
+                s.server = TvNet.unseal(o.optString("server"))
+                clear = clear || '@' in o.optString("server")
                 s.username = o.optString("username")
                 s.password = TvNet.decrypt(o.optString("password"))
                 s.catalogId = o.optString("catalogId")
@@ -256,7 +258,7 @@ object LiveTv {
                 s.token = TvNet.decrypt(o.optString("token"))
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
-                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) s.guidesOff.add(e.optString(j)) }
+                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); TvNet.unseal(e.optString(j)).let { if (it.isNotEmpty()) s.guidesOff.add(it) } } }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -277,7 +279,7 @@ object LiveTv {
             Log.i(TAG, "${twice.size} sources added twice were let go")
             saveConfig()
             for (id in twice) sourceDir(id).deleteRecursively()
-        }
+        } else if (clear) saveConfig() // (links an older version kept as they are)
     }
 
     /** the sources are read (a source added or changed goes in the list at once, before the worker gets to it) */
@@ -293,15 +295,16 @@ object LiveTv {
         synchronized(lock) {
             for (s in sources) a.put(JSONObject().apply {
                 put("id", s.id); put("name", s.name); put("kind", s.kind)
-                // the secrets encrypted by the keystore: a playlist link often holds a token
+                // the secrets encrypted by the keystore: a playlist's or a guide's link often holds a token, a server's
+                // address can hold a login (one without stays readable, should the keystore's key be lost)
                 put("url", TvNet.encrypt(s.url))
-                put("epg", JSONArray(s.epg))
-                put("server", s.server); put("username", s.username); put("password", TvNet.encrypt(s.password))
+                put("epg", JSONArray(s.epg.map { TvNet.seal(it) }))
+                put("server", if ('@' in s.server) TvNet.seal(s.server) else s.server); put("username", s.username); put("password", TvNet.encrypt(s.password))
                 put("catalogId", s.catalogId); put("enabled", s.enabled); put("useHeaderGuides", s.useHeaderGuides)
                 // an account's secrets as the password: encrypted, never in the settings' copy
                 put("accountType", s.accountType); put("pin", TvNet.encrypt(s.pin)); put("key", TvNet.encrypt(s.key))
                 put("code", TvNet.encrypt(s.code)); put("guideUrl", TvNet.encrypt(s.guideUrl)); put("token", TvNet.encrypt(s.token))
-                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff))
+                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) }))
                 s.autoGuide?.let { a -> put("autoGuide", JSONObject().put("found", a.found).put("total", a.total).put("guides", JSONArray(a.guides)).put("at", a.at)) }
                 put("autoGuideOff", s.autoGuideOff)
             })
