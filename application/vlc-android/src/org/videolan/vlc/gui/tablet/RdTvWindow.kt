@@ -321,11 +321,12 @@ object RdTvWindow {
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val rail = findViewById<com.google.android.material.navigationrail.NavigationRailView>(R.id.navigation_rail)
-                val checked = rail?.menu?.let { m -> (0 until m.size()).map { m.getItem(it) }.firstOrNull { it.isChecked }?.itemId }
+                // (the page shown, not the rail's checked item: More is in no rail of this window)
+                val page = currentFragmentId
                 // (with Home taken out of the sidebar (Edit Sidebar) there is no Home to go to: Back leaves, as
                 // before; it opened nothing and was swallowed for good)
                 val home = rail?.menu?.findItem(R.id.nav_home) != null
-                if (home && supportFragmentManager.backStackEntryCount == 0 && !isAudioPlayerExpanded && checked != null && checked != R.id.nav_home) {
+                if (home && supportFragmentManager.backStackEntryCount == 0 && !isAudioPlayerExpanded && page != 0 && page != R.id.nav_home) {
                     // (the remote's focus to the sidebar's Home first: left in the page that goes, the window gave
                     // it to the title bar's ⋯)
                     if (!window.decorView.isInTouchMode) findViewById<ViewGroup>(R.id.rd_tablet_sidebar)?.let { s ->

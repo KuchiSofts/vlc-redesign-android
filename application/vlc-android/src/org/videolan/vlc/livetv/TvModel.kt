@@ -182,6 +182,18 @@ class SourceConfig {
     var kind = "m3u"
     /** an account's type (TvAccounts.TYPES: jellyfin, emby, tvheadend...) */
     var accountType = ""
+    /** what was stored and could not be decrypted (a keystore that did not answer, a key that is lost), as it is in
+     *  the file: written back while there is nothing newer, never saved as empty */
+    val unread = HashMap<String, List<String>>()
+
+    /** a stored value as read: one that could not be is remembered */
+    fun read(key: String, stored: String, open: (String) -> String): String =
+        open(stored).also { if (it.isEmpty() && stored.isNotEmpty()) unread[key] = (unread[key] ?: emptyList()) + stored }
+
+    /** a value to store: the one that could not be read when there is no newer one */
+    fun write(key: String, value: String, seal: (String) -> String): String =
+        if (value.isEmpty()) unread[key]?.firstOrNull() ?: "" else { unread.remove(key); seal(value) }
+
     /** an account's PIN, API key, access code, guide link and sign-in token (secrets), its user's id, the token's end */
     var pin = ""
     var key = ""
@@ -243,6 +255,8 @@ data class SourceStatus(
     val updated: Long,
     val vod: Boolean,
     val series: Boolean,
+    /** a country's stations (RadioBrowser), a source of the Radio page */
+    val radio: Boolean,
     val epg: List<String>,
     val accountType: String = "",
     /** its account's sign-in refused (a search, an update): said on its row until it works */

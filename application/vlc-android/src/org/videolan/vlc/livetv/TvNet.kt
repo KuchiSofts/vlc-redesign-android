@@ -124,6 +124,8 @@ object TvNet {
                     progress?.invoke(received, total)
                 }
             }
+            // (a server that answers with nothing for once does not empty the list or the guide that is there)
+            if (tmp.length() == 0L && file.length() > 0) throw IOException("the server sent nothing")
             if (!tmp.renameTo(file)) {
                 file.delete()
                 if (!tmp.renameTo(file)) throw IOException("the file cannot be written")
@@ -192,6 +194,15 @@ object TvNet {
             PLAIN + Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         }
     }
+
+    /** a value an older version kept as it is (a guide's link, a server's address): marked, so that both are read */
+    private const val SEALED = "e:"
+
+    fun sealed(text: String) = text.startsWith(SEALED)
+
+    fun seal(text: String) = if (text.isEmpty()) "" else SEALED + encrypt(text)
+
+    fun unseal(text: String) = if (sealed(text)) decrypt(text.substring(SEALED.length)) else text
 
     fun decrypt(text: String): String {
         if (text.isEmpty()) return ""

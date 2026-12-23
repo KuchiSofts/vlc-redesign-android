@@ -27,6 +27,7 @@ import org.videolan.vlc.livetv.KEY_IPTV_DESCRIPTIONS
 import org.videolan.vlc.livetv.KEY_IPTV_NEXT
 import org.videolan.vlc.livetv.KEY_IPTV_PROGRESS
 import org.videolan.vlc.livetv.LiveTv
+import org.videolan.vlc.livetv.M3u
 import org.videolan.vlc.livetv.TvChannel
 import org.videolan.vlc.livetv.TvPlayback
 
@@ -84,6 +85,9 @@ internal class TvChannelAdapter(
         } else super.onBindViewHolder(holder, position, payloads)
     }
 
+    /** the number a channel is called by (a station has none: its place in the list says nothing) */
+    private fun numberOf(c: TvChannel) = c.number.takeIf { it > 0 && !c.channel.radio }
+
     private fun rowBackground(ctx: Context) = RippleDrawable(ColorStateList.valueOf(ctx.tvColor(R.color.rd_ripple_dark)),
         StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_activated), rounded(ctx.tvAttr(R.attr.rd_accent_bright), ctx.tvDp(6f)))
@@ -138,7 +142,7 @@ internal class TvChannelAdapter(
         fun bind(c: TvChannel) {
             val ctx = itemView.context
             channel = c
-            number.text = if (c.number > 0) c.number.toString() else ""
+            number.text = numberOf(c)?.toString() ?: ""
             logo.set(c.logo, c.name)
             name.text = TvTexts.own(c.name)
             badge?.let { marks.removeView(it) }
@@ -167,6 +171,7 @@ internal class TvChannelAdapter(
             nowTitle.text = when {
                 now != null -> TvTexts.time(ctx, now.start) + "  " + TvTexts.own(now.title)
                 c.hasGuide -> ""
+                c.channel.radio -> TvTexts.own(M3u.displayGroup(c.group))
                 else -> ctx.getString(R.string.rd_tv_no_guide)
             }
             progress.visibility = if (now != null && showProgress) View.VISIBLE else View.GONE
@@ -187,10 +192,10 @@ internal class TvChannelAdapter(
                 showDesc("")
             }
             val next = if (showNext && wide) c.next(t) else null
-            nextBox.visibility = if (wide && showNext) View.VISIBLE else View.GONE
+            nextBox.visibility = if (wide && showNext && !c.channel.radio) View.VISIBLE else View.GONE
             nextTime.text = if (next != null) ctx.getString(R.string.rd_tv_next_at, TvTexts.time(ctx, next.start)) else ""
             nextTitle.text = TvTexts.own(next?.title)
-            itemView.contentDescription = listOfNotNull(c.number.takeIf { it > 0 }?.toString(), c.name, now?.title).joinToString(", ")
+            itemView.contentDescription = listOfNotNull(numberOf(c)?.toString(), c.name, now?.title).joinToString(", ")
         }
     }
 
@@ -241,7 +246,7 @@ internal class TvChannelAdapter(
             val ctx = itemView.context
             channel = c
             logo.set(c.logo, c.name)
-            number.text = if (c.number > 0) c.number.toString() else ""
+            number.text = numberOf(c)?.toString() ?: ""
             name.text = TvTexts.own(c.name)
             badgeBox.removeAllViews()
             if (c.catchupDays > 0) badgeBox.addView(ctx.tvBadge(ctx.resources.getQuantityString(R.plurals.rd_tv_days_short, c.catchupDays, c.catchupDays), R.drawable.rd_ic_recent))
@@ -254,9 +259,9 @@ internal class TvChannelAdapter(
             val now = c.now(t)
             current = TvPlayback.current.value == c.key
             look()
-            nowTitle.text = now?.title?.let { TvTexts.own(it) } ?: if (c.hasGuide) "" else ctx.getString(R.string.rd_tv_no_guide)
+            nowTitle.text = now?.title?.let { TvTexts.own(it) } ?: if (c.hasGuide) "" else if (c.channel.radio) TvTexts.own(M3u.displayGroup(c.group)) else ctx.getString(R.string.rd_tv_no_guide)
             progress.fraction = if (now != null && showProgress) (t - now.start).toFloat() / maxOf(1L, now.stop - now.start) else 0f
-            itemView.contentDescription = listOfNotNull(c.number.takeIf { it > 0 }?.toString(), c.name, now?.title).joinToString(", ")
+            itemView.contentDescription = listOfNotNull(numberOf(c)?.toString(), c.name, now?.title).joinToString(", ")
         }
 
         /** the well and the name of the channel playing, of the one the remote is on, of the others */

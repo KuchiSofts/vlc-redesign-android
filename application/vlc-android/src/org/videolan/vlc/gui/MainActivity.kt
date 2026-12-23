@@ -374,6 +374,8 @@ class MainActivity : ContentActivity(),
         if (requestCode == ACTIVITY_RESULT_PREFERENCES) {
             // VLC Redesign, the TV layout: the pages made ahead are made again after Settings (gui/tablet/RdTvPrebuild)
             org.videolan.vlc.gui.tablet.RdTvPrebuild.reset()
+            // (Settings over the library in the TV layout only pauses it: the Live TV add-on switched there is seen here)
+            if (resultCode != RESULT_RESTART && resultCode != RESULT_RESTART_APP) refreshPages()
             when (resultCode) {
                 RESULT_RESCAN -> this.reloadLibrary()
                 RESULT_RESTART, RESULT_RESTART_APP -> {

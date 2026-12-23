@@ -78,6 +78,14 @@ object M3u {
         }
     }
 
+    private val WHOLE_ADDRESS = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
+
+    // Some providers write "catchup-type" for "catchup": kept under the one name
+    private fun nameCatchup(attrs: HashMap<String, String>) {
+        val type = attrs.remove("catchup-type") ?: return
+        if (type.isNotEmpty() && attrs["catchup"].isNullOrEmpty()) attrs["catchup"] = type
+    }
+
     private fun modeOf(type: String) = when (type.lowercase(Locale.ROOT)) {
         "default", "append", "shift" -> CatchupMode.APPEND
         "flussonic", "flussonic-hls", "flussonic-ts", "fs" -> CatchupMode.FLUSSONIC
@@ -177,13 +185,16 @@ object M3u {
                     header.attrs[key]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach {
                         if (!out.guideUrls.contains(it)) out.guideUrls.add(it)
                     }
-                for (key in arrayOf("catchup", "catchup-type", "catchup-source", "catchup-days", "tvg-shift"))
+                nameCatchup(header.attrs)
+                for (key in arrayOf("catchup", "catchup-source", "catchup-days", "tvg-shift"))
                     header.attrs[key]?.let { defaults[key] = it }
                 continue
             }
             if (line.startsWith("#EXTINF", true)) {
                 sawHeader = true
                 val inf = parseExtInf(line)
+                // (before the header's: the channel's own goes first)
+                nameCatchup(inf.attrs)
                 for ((k, v) in defaults) if (!inf.attrs.containsKey(k)) inf.attrs[k] = v
                 val a = inf.attrs
                 pending = Channel()
@@ -198,10 +209,12 @@ object M3u {
                 pendingHasTitle = pending.group.isNotEmpty()
                 if (!pendingHasTitle) pending.group = pendingGroup
                 pending.radio = a["radio"].equals("true", true)
-                pending.catchup = modeOf(a["catchup"] ?: a["catchup-type"] ?: "")
+                pending.catchup = modeOf(a["catchup"] ?: "")
                 pending.catchupSource = a["catchup-source"] ?: ""
                 if (pending.catchupSource.isNotEmpty() && pending.catchup != CatchupMode.XTREAM)
-                    pending.catchup = if ((a["catchup"] ?: "").equals("append", true)) CatchupMode.APPEND else CatchupMode.TEMPLATE
+                    // (a whole address is none to append)
+                    pending.catchup = if ((a["catchup"] ?: "").equals("append", true) && !WHOLE_ADDRESS.containsMatchIn(pending.catchupSource))
+                        CatchupMode.APPEND else CatchupMode.TEMPLATE
                 pending.catchupDays = (a["catchup-days"] ?: a["tvg-rec"] ?: a["timeshift"])?.trim()?.toIntOrNull() ?: 0
                 // checked against the address below
                 if (pending.catchupDays > 0 && pending.catchup == CatchupMode.NONE) pending.catchup = CatchupMode.FLUSSONIC

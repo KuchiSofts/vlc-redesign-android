@@ -109,7 +109,9 @@ object TvPlayback {
     fun zap(context: Context, step: Int) {
         val key = current.value
         val adult = Settings.getInstance(context).getBoolean(KEY_IPTV_ADULT, false)
-        val all = LiveTv.state.value.channels
+        // (a channel among the channels, a station among the stations)
+        val radio = channel(key)?.channel?.radio == true
+        val all = LiveTv.state.value.channels.filter { it.channel.radio == radio }
         var keys = zapKeys.filter { LiveTv.state.value.byKey.containsKey(it) }
         if (!keys.contains(key)) keys = all.filter { adult || !it.channel.adult }.map { it.key }
         if (keys.isEmpty()) return
@@ -124,7 +126,7 @@ object TvPlayback {
 
     fun playNumber(context: Context, number: Int): Boolean {
         val adult = Settings.getInstance(context).getBoolean(KEY_IPTV_ADULT, false)
-        val c = LiveTv.state.value.channels.firstOrNull { it.number == number && (adult || !it.channel.adult) }
+        val c = LiveTv.state.value.channels.firstOrNull { it.number == number && !it.channel.radio && (adult || !it.channel.adult) }
         if (c == null) {
             LiveTv.message(context.getString(R.string.rd_tv_no_channel, number.toString()))
             return false

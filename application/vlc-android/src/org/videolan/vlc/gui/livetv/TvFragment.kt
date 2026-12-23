@@ -48,12 +48,19 @@ import org.videolan.vlc.livetv.KEY_IPTV_GUIDE_HOURS
 import org.videolan.vlc.livetv.KEY_IPTV_LANGUAGES
 import org.videolan.vlc.livetv.LiveTv
 import org.videolan.vlc.livetv.M3u
+import org.videolan.vlc.livetv.RadioBrowser
 import org.videolan.vlc.livetv.TvChannel
 import org.videolan.vlc.livetv.TvPlayback
 import org.videolan.vlc.livetv.TvState
 import org.videolan.vlc.livetv.Xtream
+import org.videolan.vlc.util.RdDeviceLocale
 
 class TvFragment : BaseFragment(), Filterable {
+
+    /** The Radio page: the stations (of the countries chosen, and of the user's playlists); the TV page has the rest */
+    private val radio get() = arguments?.getBoolean(RADIO) == true
+    /** a source or a channel of this page's kind */
+    private var hasContent = false
 
     private val settings by lazy { Settings.getInstance(requireContext()) }
     private var view = "channels"
@@ -88,7 +95,7 @@ class TvFragment : BaseFragment(), Filterable {
     /** what the channels shown were made of (the list is made again only when it changes) */
     private var listKey: List<Any?>? = null
 
-    override fun getTitle() = getString(R.string.rd_nav_tv)
+    override fun getTitle() = getString(if (radio) R.string.rd_nav_radio else R.string.rd_nav_tv)
     override fun hasFAB() = false
     override fun onCreateActionMode(mode: ActionMode, menu: Menu) = false
     override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
@@ -97,7 +104,7 @@ class TvFragment : BaseFragment(), Filterable {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = requireContext().getSharedPreferences("livetv", 0)
-        view = prefs.getString("view", "channels") ?: "channels"
+        view = if (radio) "channels" else prefs.getString("view", "channels") ?: "channels"
         // (cards unless the list was chosen: the desktop's TV page)
         grid = prefs.getBoolean("grid", true)
         group = savedInstanceState?.getString("group") ?: ""
@@ -120,13 +127,14 @@ class TvFragment : BaseFragment(), Filterable {
         }
         // Channels | Guide (| Films | Series), the sources at its end
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        segments = TvSegmented(ctx) { v -> setView(v) }
-        head.addView(HorizontalScrollView(ctx).apply { org.videolan.vlc.gui.helpers.RdFit.fade(this); isHorizontalScrollBarEnabled = false; addView(segments, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.tvPx(34f))) },
+        segments = TvSegmented(ctx) { v -> setView(v) }.apply { if (radio) visibility = View.GONE }
+        head.addView(HorizontalScrollView(ctx).apply { org.videolan.vlc.gui.helpers.RdFit.fade(this); isHorizontalScrollBarEnabled = false; isFocusable = !radio; addView(segments, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.tvPx(34f))) },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // Stop, while an update runs (the last guide kept): beside Sources, where the remote reaches it from the tabs
         stopButton = ctx.tvButton(getString(R.string.stop)) { LiveTv.stopUpdate() }.apply { visibility = View.GONE }
         head.addView(stopButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.tvPx(12f) })
-        sourcesButton = ctx.tvButton(getString(R.string.rd_tv_sources)) { TvSourcesDialog.show(childFragmentManager, if (LiveTv.state.value.sources.isEmpty()) "link" else "sources") }
+        sourcesButton = if (radio) ctx.tvButton(getString(R.string.rd_tv_country)) { chooseCountries() }
+            else ctx.tvButton(getString(R.string.rd_tv_sources)) { TvSourcesDialog.show(childFragmentManager, if (LiveTv.state.value.sources.isEmpty()) "link" else "sources") }
         head.addView(sourcesButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.tvPx(8f) })
         header = head
         root.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(ctx.tvPx(16f), ctx.tvPx(10f), ctx.tvPx(16f), 0) })
@@ -209,14 +217,20 @@ class TvFragment : BaseFragment(), Filterable {
     private fun buildEmpty(): View {
         val ctx = requireContext()
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(ctx.tvPx(24f), 0, ctx.tvPx(24f), 0) }
-        box.addView(ImageView(ctx).apply { setImageResource(R.drawable.rd_ic_duo_tv) }, LinearLayout.LayoutParams(ctx.tvPx(48f), ctx.tvPx(48f)))
-        box.addView(ctx.tvText(getString(R.string.rd_tv_watch_in_vlc), 18f, ctx.tvColor(R.color.rd_fg_2), medium = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER },
+        box.addView(ImageView(ctx).apply { setImageResource(if (radio) R.drawable.rd_nav_radio else R.drawable.rd_ic_duo_tv) }, LinearLayout.LayoutParams(ctx.tvPx(48f), ctx.tvPx(48f)))
+        box.addView(ctx.tvText(getString(if (radio) R.string.rd_nav_radio else R.string.rd_tv_watch_in_vlc), 18f, ctx.tvColor(R.color.rd_fg_2), medium = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.tvPx(16f) })
-        box.addView(ctx.tvText(getString(R.string.rd_tv_empty_help), 14f, ctx.tvColor(R.color.rd_fg_a3), lines = 0).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setLineSpacing(0f, 1.3f); maxWidth = ctx.tvPx(520f) },
+        box.addView(ctx.tvText(if (radio) "radio-browser.info" else getString(R.string.rd_tv_empty_help), 14f, ctx.tvColor(R.color.rd_fg_a3), lines = 0).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setLineSpacing(0f, 1.3f); maxWidth = ctx.tvPx(520f) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.tvPx(16f) })
         val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        buttons.addView(ctx.tvButton(getString(R.string.rd_tv_add_link), accent = true) { TvSourcesDialog.show(childFragmentManager, "link") })
-        buttons.addView(ctx.tvButton(getString(R.string.rd_tv_browse_catalog)) { TvSourcesDialog.show(childFragmentManager, "catalog") },
+        val home = homeCountry()
+        if (radio) {
+            // (nothing is asked of the server before a country is chosen: the device's own is one tap away)
+            if (home.isNotEmpty()) buttons.addView(ctx.tvButton(countryName(home), accent = true) { LiveTv.saveSource(RadioBrowser.source(home)) })
+            buttons.addView(ctx.tvButton(getString(R.string.rd_tv_country) + "…", accent = home.isEmpty()) { chooseCountries() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.tvPx(12f) })
+        } else buttons.addView(ctx.tvButton(getString(R.string.rd_tv_add_link), accent = true) { TvSourcesDialog.show(childFragmentManager, "link") })
+        if (!radio) buttons.addView(ctx.tvButton(getString(R.string.rd_tv_browse_catalog)) { TvSourcesDialog.show(childFragmentManager, "catalog") },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.tvPx(12f) })
         box.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.tvPx(16f) })
         return box
@@ -233,7 +247,7 @@ class TvFragment : BaseFragment(), Filterable {
                     var had: Boolean? = null
                     LiveTv.state.collect {
                         refresh(it)
-                        val has = it.sources.isNotEmpty()
+                        val has = hasContent
                         if (had != has) { had = has; activity?.invalidateOptionsMenu() }
                     }
                 }
@@ -306,15 +320,17 @@ class TvFragment : BaseFragment(), Filterable {
         val ctx = requireContext()
         val now = c.now(System.currentTimeMillis() / 1000)
         val m = PopupMenu(ctx, anchor)
-        m.menu.add(0, 1, 1, R.string.rd_tv_watch)
+        m.menu.add(0, 1, 1, if (radio) R.string.play else R.string.rd_tv_watch)
         if (c.catchupDays > 0 && now != null) m.menu.add(0, 2, 2, R.string.rd_tv_watch_from_start)
         m.menu.add(0, 3, 3, if (LiveTv.isFavorite(c.key)) R.string.rd_tv_unfavorite else R.string.rd_tv_favorite)
-        m.menu.add(0, 4, 4, R.string.rd_tv_show_in_guide)
-        m.menu.add(0, 5, 5, R.string.rd_tv_whats_on).isEnabled = now != null
-        // its id in the guide, given by the user (it wins over the matching), and forgotten
-        val given = LiveTv.guideIds()[c.key]
-        m.menu.add(0, 6, 6, R.string.rd_tv_its_guide_id)
-        if (!given.isNullOrEmpty()) m.menu.add(0, 7, 7, R.string.rd_tv_forget_guide_id)
+        if (!radio) {
+            m.menu.add(0, 4, 4, R.string.rd_tv_show_in_guide)
+            m.menu.add(0, 5, 5, R.string.rd_tv_whats_on).isEnabled = now != null
+            // its id in the guide, given by the user (it wins over the matching), and forgotten
+            val given = LiveTv.guideIds()[c.key]
+            m.menu.add(0, 6, 6, R.string.rd_tv_its_guide_id)
+            if (!given.isNullOrEmpty()) m.menu.add(0, 7, 7, R.string.rd_tv_forget_guide_id)
+        }
         m.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> play(c)
@@ -343,13 +359,15 @@ class TvFragment : BaseFragment(), Filterable {
     override fun onDestroy() {
         // the page left for another one, or the app closed: the update running stops (the last guides kept), a TV
         // read a guide of 500 MB on its own long after
-        if (isRemoving || activity?.isFinishing == true) LiveTv.stopUpdate()
+        // (between TV and Radio it goes on: both show what it brings)
+        val next = if (isRemoving && activity?.isFinishing != true) parentFragmentManager.findFragmentById(R.id.fragment_placeholder) else null
+        if ((isRemoving || activity?.isFinishing == true) && next !is TvFragment) LiveTv.stopUpdate()
         super.onDestroy()
     }
 
     private fun editGuideId(c: TvChannel) {
         val ctx = requireContext()
-        val field = ctx.tvField(c.channel.tvgId.ifEmpty { "BBCOne.uk" }).apply {
+        val field = ctx.tvField(c.channel.tvgId.takeIf { it.isNotEmpty() && !c.channel.radio } ?: "BBCOne.uk").apply {
             setText(LiveTv.guideIds()[c.key] ?: "")
             textDirection = View.TEXT_DIRECTION_LTR
         }
@@ -388,11 +406,13 @@ class TvFragment : BaseFragment(), Filterable {
     private fun refresh(state: TvState = LiveTv.state.value) {
         if (!::list.isInitialized) return
         val ctx = requireContext()
-        val hasSources = state.sources.isNotEmpty()
-        val films = state.sources.any { it.enabled && it.vod }
-        val series = state.sources.any { it.enabled && it.series }
+        val sources = state.sources.filter { it.radio == radio }
+        val hasSources = sources.isNotEmpty() || state.channels.any { it.channel.radio == radio }
+        hasContent = hasSources
+        val films = !radio && sources.any { it.enabled && it.vod }
+        val series = !radio && sources.any { it.enabled && it.series }
         if ((view == "movies" && !films) || (view == "series" && !series)) view = "channels"
-        segments.setOptions(listOfNotNull(getString(R.string.rd_tv_channels) to "channels", getString(R.string.rd_tv_guide) to "guide",
+        if (!radio) segments.setOptions(listOfNotNull(getString(R.string.rd_tv_channels) to "channels", getString(R.string.rd_tv_guide) to "guide",
             if (films) getString(R.string.rd_tv_films) to "movies" else null, if (series) getString(R.string.rd_tv_series) to "series" else null))
         segments.value = view
         // (the remote's focus on the empty page's "Add a link": gone with it once a source is in, the window gave it
@@ -410,18 +430,19 @@ class TvFragment : BaseFragment(), Filterable {
         chips.visibility = if (hasSources && !library) View.VISIBLE else View.GONE
         // the channels shown: the group, the adult ones only when allowed, the search
         val adult = settings.getBoolean(KEY_IPTV_ADULT, false)
-        val all = state.channels.filter { adult || !it.channel.adult }
-        val favorites = LiveTv.favorites.value
+        val all = state.channels.filter { it.channel.radio == radio && (adult || !it.channel.adult) }
+        val allKeys = all.associateBy { it.key }
+        val favorites = LiveTv.favorites.value.filter { it in allKeys }
         val groups = LinkedHashMap<String, Int>()
         for (c in all) { val g = M3u.displayGroup(c.group); if (g.isNotEmpty()) groups[g] = (groups[g] ?: 0) + 1 }
         if (group.isNotEmpty() && group != "favorites" && group != "recent" && !groups.containsKey(group)) group = ""
         chipAdapter.submit(listOf(TvChipAdapter.Chip("", getString(R.string.rd_tv_all), all.size),
             TvChipAdapter.Chip("favorites", getString(R.string.rd_tv_favorites), favorites.size),
-            TvChipAdapter.Chip("recent", getString(R.string.rd_tv_recent), -1)) + groups.map { TvChipAdapter.Chip(it.key, it.key, it.value) }, group)
+            TvChipAdapter.Chip("recent", getString(if (radio) R.string.rd_tv_recent_page else R.string.rd_tv_recent), -1)) + groups.map { TvChipAdapter.Chip(it.key, it.key, it.value) }, group)
         var list = when (group) {
             "" -> all
-            "favorites" -> favorites.mapNotNull { k -> all.firstOrNull { it.key == k } }
-            "recent" -> LiveTv.recent.mapNotNull { k -> all.firstOrNull { it.key == k } }
+            "favorites" -> favorites.mapNotNull { allKeys[it] }
+            "recent" -> LiveTv.recent.mapNotNull { allKeys[it] }
             else -> all.filter { M3u.displayGroup(it.group) == group }
         }
         val q = search.trim().lowercase()
@@ -430,7 +451,7 @@ class TvFragment : BaseFragment(), Filterable {
         val key = listOf(state.channels, adult, favorites, group, q, view, if (group == "recent") LiveTv.recent else null,
             settings.getBoolean(KEY_IPTV_NEXT, true), settings.getBoolean(KEY_IPTV_PROGRESS, true), settings.getBoolean(KEY_IPTV_DESCRIPTIONS, true))
         if (key != listKey) {
-            if (q.isNotEmpty()) list = list.filter { it.name.lowercase().contains(q) || it.number.toString() == q }
+            if (q.isNotEmpty()) list = list.filter { it.name.lowercase().contains(q) || (!radio && it.number.toString() == q) }
             listKey = key
             shown = list
             // (the remote on a channel while the list is made again, a source updating: it stays on the channel's
@@ -452,7 +473,7 @@ class TvFragment : BaseFragment(), Filterable {
             // card's row at the top, the one before it still in sight); a search or a group starts at its top
             if (!broughtToChannel && list.isNotEmpty() && q.isEmpty() && group.isEmpty()) {
                 broughtToChannel = true
-                val wanted = TvPlayback.current.value.ifEmpty { LiveTv.recent.firstOrNull().orEmpty() }
+                val wanted = TvPlayback.current.value.ifEmpty { LiveTv.recent.firstOrNull { k -> list.any { it.key == k } }.orEmpty() }
                 val at = if (wanted.isEmpty()) -1 else list.indexOfFirst { it.key == wanted }
                 if (at > 0) this.list.post {
                     (this.list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(at, ctx.tvPx(48f))
@@ -460,11 +481,11 @@ class TvFragment : BaseFragment(), Filterable {
             }
         } else list = shown
         // the status of the sources
-        val busy = state.sources.firstOrNull { it.busy }
+        val busy = sources.firstOrNull { it.busy }
         // (one turned off says nothing)
-        val failed = state.sources.firstOrNull { it.enabled && it.error.isNotEmpty() && it.channels == 0 }
+        val failed = sources.firstOrNull { it.enabled && it.error.isNotEmpty() && it.channels == 0 }
         status.text = when {
-            busy != null -> when (busy.stage) {
+            busy != null -> if (radio) getString(R.string.rd_tv_updating) else when (busy.stage) {
                 "guide" -> getString(R.string.rd_tv_updating_guide_of, busy.name, "%.1f".format(busy.received / 1048576.0))
                 // a large guide read: the MB of it read, the channels found in it so far
                 "reading" -> resources.getQuantityString(R.plurals.rd_tv_reading_guide_of, busy.matched, busy.name, "%.0f".format(busy.received / 1048576.0), busy.matched)
@@ -485,10 +506,11 @@ class TvFragment : BaseFragment(), Filterable {
         guideBox.visibility = if (hasSources && view == "guide") View.VISIBLE else View.GONE
         libraryList.visibility = if (hasSources && library) View.VISIBLE else View.GONE
         emptyList.text = when {
+            radio -> getString(if (!state.loaded || sources.any { it.busy }) R.string.rd_tv_loading else R.string.rd_tv_nothing_here)
             q.isNotEmpty() -> getString(R.string.rd_tv_no_match)
             group == "favorites" -> getString(R.string.rd_tv_no_favorite)
             group == "recent" -> getString(R.string.rd_tv_no_recent)
-            !state.loaded || state.sources.any { it.busy } -> getString(R.string.rd_tv_loading_channels)
+            !state.loaded || sources.any { it.busy } -> getString(R.string.rd_tv_loading_channels)
             else -> getString(R.string.rd_tv_no_channels)
         }
         emptyList.visibility = if (hasSources && view == "channels" && list.isEmpty()) View.VISIBLE else View.GONE
@@ -504,6 +526,37 @@ class TvFragment : BaseFragment(), Filterable {
             settings.edit { putBoolean(KEY_IPTV_DESCRIPTIONS, !on) }
             refresh()
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun countryName(code: String) = java.util.Locale("", code).displayCountry.ifEmpty { code }
+
+    /** The device's country, "" when nothing tells it (or none of the list's) */
+    private fun homeCountry() = RdDeviceLocale.country().takeIf { it in java.util.Locale.getISOCountries() } ?: ""
+
+    /** The countries whose stations are listed: the ones chosen, the device's own, then the others from A to Z. */
+    private fun chooseCountries() {
+        val ctx = requireContext()
+        val added = LiveTv.state.value.sources.filter { it.radio }.associate { it.catalogId to it.id }
+        val home = homeCountry()
+        val codes = java.util.Locale.getISOCountries().map { it to countryName(it) }
+            .sortedWith(compareByDescending<Pair<String, String>> { RadioBrowser.idOf(it.first) in added }.thenByDescending { it.first == home }
+                .thenBy(java.text.Collator.getInstance()) { it.second })
+        val chosen = BooleanArray(codes.size) { RadioBrowser.idOf(codes[it].first) in added }
+        val d = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx).setTitle(R.string.rd_tv_country)
+            .setMultiChoiceItems(codes.map { it.second }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.rd_tv_save) { _, _ ->
+                codes.forEachIndexed { i, (code, _) ->
+                    val source = added[RadioBrowser.idOf(code)]
+                    if (chosen[i] && source == null) LiveTv.saveSource(RadioBrowser.source(code))
+                    else if (!chosen[i] && source != null) LiveTv.removeSource(source)
+                }
+            }
+            .show()
+        org.videolan.vlc.gui.helpers.RdFit.card(d, ctx.tvPx(480f))
+        org.videolan.vlc.gui.helpers.RdTvFocusRing.attach(d.window)
+        d.setOnDismissListener { (this as androidx.fragment.app.Fragment).view?.post { focusPageIfLost() } }
+        openDialog = d
     }
 
     private fun languageName(code: String) = java.util.Locale(code).getDisplayLanguage(java.util.Locale.getDefault()).ifEmpty { code }
@@ -566,7 +619,7 @@ class TvFragment : BaseFragment(), Filterable {
 
     override fun onPrepareOptionsMenu(menu: Menu) {
         super.onPrepareOptionsMenu(menu)
-        val channels = view == "channels" && LiveTv.state.value.sources.isNotEmpty()
+        val channels = view == "channels" && hasContent
         menu.findItem(R.id.ml_menu_display_grid)?.isVisible = channels && !grid
         menu.findItem(R.id.ml_menu_display_list)?.isVisible = channels && grid
     }
@@ -585,11 +638,16 @@ class TvFragment : BaseFragment(), Filterable {
     }
 
     override fun getFilterQuery() = search.ifEmpty { null }
-    override fun enableSearchOption() = LiveTv.state.value.sources.isNotEmpty()
+    override fun enableSearchOption() = hasContent
     override fun filter(query: String) { search = query; refresh() }
     override fun restoreList() { search = ""; refresh() }
     override fun setSearchVisibility(visible: Boolean) {}
     override fun allowedToExpand() = true
+
+    companion object {
+        private const val RADIO = "radio"
+        fun radio() = TvFragment().apply { arguments = androidx.core.os.bundleOf(RADIO to true) }
+    }
 }
 
 /** The posters of the films or series of an account. */

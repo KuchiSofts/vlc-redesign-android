@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VLC Redesign: the design's icon "radio.active" (the desktop's SVG, as the Samsung TV app draws it); tinted in code -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="M6 7C4.343 7 3 8.343 3 10V18C3 19.657 4.343 21 6 21H18C19.657 21 21 19.657 21 18V10C21 8.343 19.657 7 18 7H6ZM9 11A3 3 0 1 1 9 17A3 3 0 1 1 9 11ZM14.75 11.75H17A0.75 0.75 0 0 1 17 13.25H14.75A0.75 0.75 0 0 1 14.75 11.75ZM14.75 14.75H17A0.75 0.75 0 0 1 17 16.25H14.75A0.75 0.75 0 0 1 14.75 14.75Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M7 7.25L16.5 3"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round" />
+</vector>

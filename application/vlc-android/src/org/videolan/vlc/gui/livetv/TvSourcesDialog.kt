@@ -750,7 +750,7 @@ class TvSourcesDialog : DialogFragment() {
             if (s.kind != "account") {
                 val acts = TvFlow(ctx, ctx.tvPx(6f), ctx.tvPx(6f))
                 if (s.autoFound > 0) acts.addView(ctx.tvButton(getString(R.string.rd_tv_remove_found_guide)) { LiveTv.removeAutoGuide(s.id) }, wrap())
-                else acts.addView(ctx.tvButton(getString(R.string.rd_tv_find_guide)) { LiveTv.autoGuide(s.id) }.usable(s.enabled && !s.autoBusy && s.channels > 0), wrap())
+                else if (!s.catalogId.startsWith("radio-browser-")) acts.addView(ctx.tvButton(getString(R.string.rd_tv_find_guide)) { LiveTv.autoGuide(s.id) }.usable(s.enabled && !s.autoBusy && s.channels > 0), wrap())
                 card.addView(acts, gap(ctx, 8f))
             }
             for (g in s.guides) card.addView(guideRow(ctx, s, g), gap(ctx, 8f))
@@ -936,7 +936,7 @@ class TvSourcesDialog : DialogFragment() {
         catalogLoading = true
         Thread {
             val root = LiveTv.catalog()
-            val list = root.optJSONArray("sources")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
+            val list = root.optJSONArray("sources")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } + org.videolan.vlc.livetv.RadioBrowser.entries() } ?: emptyList()
             view?.post { catalog = list; catalogLoading = false; if (page == "catalog" || page == "guides") build() }
         }.start()
         LiveTv.updateCatalog { view?.post { catalog = null; loadCatalog() } }
@@ -1031,9 +1031,9 @@ class TvSourcesDialog : DialogFragment() {
         val dead = health.filterValues { it.notAnswering }.keys
         val shown = all.filter { o ->
             val isGuide = o.optString("kind") == "epg"
-            if (cFeature == "rec") return@filter TvCatalogRules.recommended(o, cc, langs, o.optString("id") in dead) &&
-                (q.isEmpty() || o.optString("name").lowercase().contains(q) || o.optString("description").lowercase().contains(q))
-            (if (cFeature == "guides") isGuide else !isGuide) &&
+            // (what is typed is looked for in the whole catalog, not among the recommended ones only)
+            if (cFeature == "rec" && q.isEmpty()) return@filter TvCatalogRules.recommended(o, cc, langs, o.optString("id") in dead)
+            (cFeature == "rec" || (if (cFeature == "guides") isGuide else !isGuide)) &&
             (q.isEmpty() || o.optString("name").lowercase().contains(q) || o.optString("description").lowercase().contains(q)) &&
             (cLanguage.isEmpty() || strings(o, "languages").contains(cLanguage)) &&
             (cCountry.isEmpty() || strings(o, "countries").contains(cCountry)) &&

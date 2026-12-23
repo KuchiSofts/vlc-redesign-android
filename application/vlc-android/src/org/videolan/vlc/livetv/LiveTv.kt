@@ -231,6 +231,7 @@ object LiveTv {
         val file = File(dataDir, "sources.json")
         val list = ArrayList<SourceConfig>()
         val twice = ArrayList<String>()
+        var clear = false
         if (file.exists()) try {
             val root = JSONObject(file.readText())
             val a = root.optJSONArray("sources") ?: JSONArray()
@@ -240,23 +241,24 @@ object LiveTv {
                 s.id = o.optString("id")
                 s.name = o.optString("name")
                 s.kind = o.optString("kind", "m3u")
-                s.url = TvNet.decrypt(o.optString("url"))
-                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) s.epg.add(e.optString(j)) }
-                s.server = o.optString("server")
+                s.url = s.read("url", o.optString("url"), TvNet::decrypt)
+                o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.epg) s.epg.add(it) } } }
+                s.server = s.read("server", o.optString("server"), TvNet::unseal)
+                clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
                 s.username = o.optString("username")
-                s.password = TvNet.decrypt(o.optString("password"))
+                s.password = s.read("password", o.optString("password"), TvNet::decrypt)
                 s.catalogId = o.optString("catalogId")
                 s.enabled = o.optBoolean("enabled", true)
                 s.useHeaderGuides = o.optBoolean("useHeaderGuides", true)
                 s.accountType = o.optString("accountType")
-                s.pin = TvNet.decrypt(o.optString("pin"))
-                s.key = TvNet.decrypt(o.optString("key"))
-                s.code = TvNet.decrypt(o.optString("code"))
-                s.guideUrl = TvNet.decrypt(o.optString("guideUrl"))
-                s.token = TvNet.decrypt(o.optString("token"))
+                s.pin = s.read("pin", o.optString("pin"), TvNet::decrypt)
+                s.key = s.read("key", o.optString("key"), TvNet::decrypt)
+                s.code = s.read("code", o.optString("code"), TvNet::decrypt)
+                s.guideUrl = s.read("guideUrl", o.optString("guideUrl"), TvNet::decrypt)
+                s.token = s.read("token", o.optString("token"), TvNet::decrypt)
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
-                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) s.guidesOff.add(e.optString(j)) }
+                o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.guidesOff) s.guidesOff.add(it) } } }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -266,7 +268,8 @@ object LiveTv {
                 if (s.id.isNotEmpty() && list.none { sameSource(it, s) }) list.add(s) else if (s.id.isNotEmpty()) twice.add(s.id)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "the sources could not be read", e)
+            // (its text would have the whole file in it)
+            Log.w(TAG, "the sources could not be read: ${e.javaClass.simpleName}")
         }
         synchronized(lock) {
             sources.clear()
@@ -277,11 +280,14 @@ object LiveTv {
             Log.i(TAG, "${twice.size} sources added twice were let go")
             saveConfig()
             for (id in twice) sourceDir(id).deleteRecursively()
-        }
+        } else if (clear) guarded { saveConfig() } // (links an older version kept as they are; no room for it: the next start)
     }
 
     /** the sources are read (a source added or changed goes in the list at once, before the worker gets to it) */
     @Volatile private var configLoaded = false
+
+    /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
+    private fun holdsLogin(address: String) = '@' in address || '?' in address
 
     private fun saveConfig() = synchronized(configFile) { writeConfig() }
 
@@ -293,15 +299,16 @@ object LiveTv {
         synchronized(lock) {
             for (s in sources) a.put(JSONObject().apply {
                 put("id", s.id); put("name", s.name); put("kind", s.kind)
-                // the secrets encrypted by the keystore: a playlist link often holds a token
-                put("url", TvNet.encrypt(s.url))
-                put("epg", JSONArray(s.epg))
-                put("server", s.server); put("username", s.username); put("password", TvNet.encrypt(s.password))
+                // the secrets encrypted by the keystore: a playlist's or a guide's link often holds a token, a server's
+                // address can hold a login (one without stays readable, should the keystore's key be lost)
+                put("url", s.write("url", s.url, TvNet::encrypt))
+                put("epg", JSONArray(s.epg.map { TvNet.seal(it) } + (s.unread["epg"] ?: emptyList())))
+                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
                 put("catalogId", s.catalogId); put("enabled", s.enabled); put("useHeaderGuides", s.useHeaderGuides)
                 // an account's secrets as the password: encrypted, never in the settings' copy
-                put("accountType", s.accountType); put("pin", TvNet.encrypt(s.pin)); put("key", TvNet.encrypt(s.key))
-                put("code", TvNet.encrypt(s.code)); put("guideUrl", TvNet.encrypt(s.guideUrl)); put("token", TvNet.encrypt(s.token))
-                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff))
+                put("accountType", s.accountType); put("pin", s.write("pin", s.pin, TvNet::encrypt)); put("key", s.write("key", s.key, TvNet::encrypt))
+                put("code", s.write("code", s.code, TvNet::encrypt)); put("guideUrl", s.write("guideUrl", s.guideUrl, TvNet::encrypt)); put("token", s.write("token", s.token, TvNet::encrypt))
+                put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) } + (s.unread["guidesOff"] ?: emptyList())))
                 s.autoGuide?.let { a -> put("autoGuide", JSONObject().put("found", a.found).put("total", a.total).put("guides", JSONArray(a.guides)).put("at", a.at)) }
                 put("autoGuideOff", s.autoGuideOff)
             })
@@ -321,7 +328,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread)
     }
 
     /**
@@ -345,16 +352,17 @@ object LiveTv {
         }
     }
 
-    /** the same source: the same catalog entry, or the same address and account */
+    /** the same source: the same catalog entry, or the same address and account (not known of one not read) */
     private fun sameSource(a: SourceConfig, b: SourceConfig) = (a.catalogId.isNotEmpty() && a.catalogId == b.catalogId) ||
-        (a.kind == b.kind && a.url == b.url && a.server == b.server && a.username == b.username && a.accountType == b.accountType)
+        (a.unread.isEmpty() && b.unread.isEmpty() && a.kind == b.kind && a.url == b.url && a.server == b.server && a.username == b.username && a.accountType == b.accountType)
 
     /** the source in the list (false: it is there already) */
     private fun putSource(config: SourceConfig): Boolean {
             synchronized(lock) {
                 if (config.id.isEmpty()) {
                     if (sources.any { sameSource(it, config) }) return false
-                    config.id = "s" + System.currentTimeMillis().toString(36)
+                    // (a country of Radio keeps one id: added again, its favorite stations are there; several are added at once)
+                    config.id = if (RadioBrowser.isId(config.catalogId)) config.catalogId else "s" + System.currentTimeMillis().toString(36)
                     sources.add(config)
                 } else {
                     val i = sources.indexOfFirst { it.id == config.id }
@@ -367,7 +375,7 @@ object LiveTv {
                         if (config.code.isEmpty()) config.code = old.code
                         // a sign-in of another account, or another server: its token let go
                         if (config.server != old.server || config.username != old.username || config.password != old.password || config.key != old.key) {
-                            config.token = ""; config.userId = ""; config.tokenUntil = 0
+                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
@@ -403,6 +411,8 @@ object LiveTv {
      * the worker's queue behind it). Its files are deleted after, and what the stop cut off for the others is updated.
      */
     fun removeSource(id: String) {
+        // (this one: a country added again meanwhile has the same id)
+        val gone = if (configLoaded) synchronized(lock) { sources.filter { it.id == id } } else null
         if (configLoaded) {
             val busy: Boolean
             synchronized(lock) {
@@ -418,7 +428,7 @@ object LiveTv {
         }
         post {
             synchronized(lock) {
-                sources.removeAll { it.id == id }
+                sources.removeAll { s -> s.id == id && (gone == null || gone.any { it === s }) }
                 states.remove(id)
             }
             saveConfig()
@@ -463,10 +473,13 @@ object LiveTv {
     private fun startup() {
         val took = SystemClock.elapsedRealtime()
         loadConfig()
+        // (the pages know their sources from here: "Loading", not the page without any)
+        publish()
         val list = synchronized(lock) { sources.filter { it.enabled }.toList() }
         for (s in list) {
             val st = SourceState()
-            loadPlaylist(s, false, st)
+            // (one never downloaded is refreshDue's, after the others show: a server that is off held them all for 20 s)
+            if (playlistFile(s).exists()) loadPlaylist(s, false, st)
             if (s.autoGuide != null) st.autoKeys = readAutoKeys(s.id)
             synchronized(lock) { states[s.id] = st }
         }
@@ -573,7 +586,9 @@ object LiveTv {
             val head = Xmltv.open(file).use { val b = ByteArray(64 * 1024); val n = it.read(b); if (n > 0) String(b, 0, n, Charsets.UTF_8) else "" }
             val playlist: Playlist
             val webList = cfg.url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
-            if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
+            if (RadioBrowser.isRadio(cfg.url)) {
+                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { RadioBrowser.parse(it, cfg.url) }
+            } else if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
                 // an HLS address (or a stream) is one channel, not a list
                 playlist = Playlist().apply { channels.add(Channel().also { it.name = cfg.name.ifEmpty { TvNet.hostOf(cfg.url) }; it.url = cfg.url }) }
             } else {
@@ -607,7 +622,7 @@ object LiveTv {
                     st.error = parsed.error
                     if (!liveFile.exists()) return false
                 } else {
-                    infoFile.writeText(info)
+                    infoFile.writeText(Xtream.withoutLogin(info))
                     catsFile.writeText(TvNet.fetch(app, Xtream.apiUrl(account, "get_live_categories"), quit))
                     progress(cfg.id, "playlist", 0)
                     TvNet.download(app, Xtream.apiUrl(account, "get_live_streams"), liveFile, quit) { r, _ -> progress(cfg.id, "playlist", r) }
@@ -650,7 +665,7 @@ object LiveTv {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
                 if (json) file.writeText(channelsJson(loaded.channels).toString()) else file.writeText(loaded.playlist)
-                File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides)).put("jsonGuide", loaded.jsonGuide).toString())
+                File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides.map { TvNet.seal(it) })).put("jsonGuide", loaded.jsonGuide).toString())
                 st.error = ""
                 st.refused = false
                 // its token (Jellyfin, Emby, NextPVR's session, HDHomeRun's DeviceAuth, Schedules Direct's)
@@ -676,7 +691,7 @@ object LiveTv {
         }
         val info = try { JSONObject(File(dir, "account.json").readText()) } catch (e: Exception) { JSONObject() }
         st.jsonGuide = info.optBoolean("jsonGuide", json)
-        val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) }.filter { it.isNotEmpty() } } ?: emptyList()
         st.headerGuides = own + if (st.jsonGuide) listOf(ACCOUNT_GUIDE + cfg.id) else emptyList()
         st.channels = if (!file.exists()) emptyList() else if (json) channelsOf(JSONObject(file.readText())) else {
             val playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { M3u.parse(it, cfg.url.ifEmpty { cfg.server }) }
@@ -774,11 +789,11 @@ object LiveTv {
                 if (!s.enabled) continue
                 val st = states[s.id] ?: continue
                 for (u in guideUrlsOf(s, st)) if (wanted.none { it.url == u }) wanted.add(Wanted(u, s.id))
-                for (c in st.channels) for (k in keysOf(s.id, st, c)) filter.keys.add(k)
+                if (!guideless(s)) for (c in st.channels) for (k in keysOf(s.id, st, c)) filter.keys.add(k)
             }
             // a paid guide (Schedules Direct) is for the channels of every source: its programmes are named by them
             if (sources.any { it.enabled && it.kind == "account" && it.accountType == "schedulesdirect" })
-                for (st in states.values) for (c in st.channels) filter.keys.add(Xmltv.guideKey(c.name))
+                for (s in sources) if (!guideless(s)) for (c in states[s.id]?.channels ?: continue) filter.keys.add(Xmltv.guideKey(c.name))
             // the guide ids the user gave channels
             for (v in guideIds().values) Xmltv.guideKey(v).takeIf { it.isNotEmpty() }?.let { filter.keys.add(it) }
             back = backDays(days)
@@ -992,6 +1007,9 @@ object LiveTv {
         }
     }
 
+    /** Internet radio without a guide of its own: its stations are not looked up in the guides of TV channels. */
+    private fun guideless(s: SourceConfig) = RadioBrowser.isRadio(s.url) && s.epg.isEmpty()
+
     /** The channels of every source in order, each with its guide (its sources' guides first). */
     private fun rebuild(loaded: Boolean = true) {
         val out = ArrayList<TvChannel>()
@@ -1009,7 +1027,9 @@ object LiveTv {
                 val st = states[s.id] ?: continue
                 val mine = ordered.filter { it.sourceId == s.id } + ordered.filter { it.sourceId != s.id }
                 for (c in st.channels) {
-                    ++sequence
+                    // (the stations of a country are not counted: 5,000 of them moved the numbers of the channels after)
+                    val counted = !RadioBrowser.isRadio(s.url)
+                    if (counted) ++sequence
                     var key = s.id + if (c.tvgId.isEmpty()) "/n:" + c.name else "/i:" + c.tvgId
                     // the same channel twice in a list (two qualities)
                     if (!used.add(key)) {
@@ -1022,7 +1042,7 @@ object LiveTv {
                     val shift = if (c.guideShiftSecs == 0) (st.autoKeys[identOf(c)]?.second ?: 0) * 3600 else 0
                     var found: List<Entry>? = null
                     var desc = ""
-                    for (g in mine) {
+                    if (!guideless(s) || !guideIds[key].isNullOrEmpty()) for (g in mine) {
                         var f: List<Entry>? = null
                         for (k in keys) { f = g.byKey[k]; if (f != null) break }
                         if (f == null) for (k in keys) {
@@ -1033,7 +1053,7 @@ object LiveTv {
                         if (!f.isNullOrEmpty()) { found = f; desc = g.descPath; break }
                     }
                     val channel = if (shift != 0 && guideIds[key].isNullOrEmpty()) c.copy().also { it.guideShiftSecs = shift } else c
-                    out.add(TvChannel(key, s.id, channel, if (c.number > 0) c.number else sequence, found, desc))
+                    out.add(TvChannel(key, s.id, channel, if (c.number > 0) c.number else if (counted) sequence else 0, found, desc))
                 }
             }
             ++revision
@@ -1068,7 +1088,7 @@ object LiveTv {
                 }
                 statuses.add(SourceStatus(s.id, s.name, s.kind, s.enabled, s.catalogId, mine.size, mine.count { it.hasGuide },
                     mine.maxOfOrNull { it.catchupDays } ?: 0, st?.busy == true, st?.stage ?: "", st?.received ?: 0, error,
-                    st?.playlistUpdated ?: 0, st?.hasVod == true, st?.hasSeries == true, s.epg.toList(), s.accountType,
+                    st?.playlistUpdated ?: 0, st?.hasVod == true, st?.hasSeries == true, RadioBrowser.isRadio(s.url), s.epg.toList(), s.accountType,
                     st?.refused == true, st?.check, st?.checking == true, s.autoGuide?.found ?: 0, s.autoGuide?.total ?: 0,
                     st?.autoBusy == true, st?.autoNone == true, guideStatuses, if (s.kind == "account") s.server else "", st?.matched ?: 0))
             }
@@ -1177,7 +1197,7 @@ object LiveTv {
     fun signOut(id: String) {
         post {
             synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
+                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
                 states[id]?.let { it.check = null; it.refused = false }
             }
             saveConfig()
@@ -1359,7 +1379,7 @@ object LiveTv {
 
     private fun autoGuideIfDue(id: String) {
         val s = synchronized(lock) { sources.firstOrNull { it.id == id && it.enabled }?.let { copyOf(it) } } ?: return
-        if (s.autoGuideOff || s.kind == "account") return
+        if (s.autoGuideOff || s.kind == "account" || RadioBrowser.isRadio(s.url)) return
         val st = synchronized(lock) { states[id] } ?: return
         if (st.channels.isEmpty()) return
         val mine = synchronized(lock) { lastChannels.filter { it.sourceId == id } }

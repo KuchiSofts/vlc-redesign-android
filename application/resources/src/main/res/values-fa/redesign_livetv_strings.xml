@@ -223,6 +223,7 @@
         <item quantity="other">بازپخش %1$d روز</item>
     </plurals>
     <string name="rd_nav_tv">تلویزیون</string>
+    <string name="rd_nav_radio">رادیو</string>
     <string name="rd_tv_accounts">حساب‌ها</string>
     <string name="rd_tv_add_account">افزودن حساب</string>
     <string name="rd_tv_accounts_help">سرورهای تلویزیون خودتان و سرویس‌های پولی، همراه با اطلاعات ورودشان. سروری که در شبکهٔ شما باشد خودبه‌خود پیدا می‌شود، یا با نشانی‌ای که وارد می‌کنید.</string>
