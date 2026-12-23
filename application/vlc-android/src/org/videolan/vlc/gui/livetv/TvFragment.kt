@@ -349,7 +349,7 @@ class TvFragment : BaseFragment(), Filterable {
 
     private fun editGuideId(c: TvChannel) {
         val ctx = requireContext()
-        val field = ctx.tvField(c.channel.tvgId.ifEmpty { "BBCOne.uk" }).apply {
+        val field = ctx.tvField(c.channel.tvgId.takeIf { it.isNotEmpty() && !c.channel.radio } ?: "BBCOne.uk").apply {
             setText(LiveTv.guideIds()[c.key] ?: "")
             textDirection = View.TEXT_DIRECTION_LTR
         }

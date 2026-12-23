@@ -787,7 +787,7 @@ object LiveTv {
             }
             // a paid guide (Schedules Direct) is for the channels of every source: its programmes are named by them
             if (sources.any { it.enabled && it.kind == "account" && it.accountType == "schedulesdirect" })
-                for (st in states.values) for (c in st.channels) filter.keys.add(Xmltv.guideKey(c.name))
+                for (s in sources) if (!guideless(s)) for (c in states[s.id]?.channels ?: continue) filter.keys.add(Xmltv.guideKey(c.name))
             // the guide ids the user gave channels
             for (v in guideIds().values) Xmltv.guideKey(v).takeIf { it.isNotEmpty() }?.let { filter.keys.add(it) }
             back = backDays(days)
@@ -1001,10 +1001,10 @@ object LiveTv {
         }
     }
 
-    /** The channels of every source in order, each with its guide (its sources' guides first). */
     /** Internet radio without a guide of its own: its stations are not looked up in the guides of TV channels. */
     private fun guideless(s: SourceConfig) = RadioBrowser.isRadio(s.url) && s.epg.isEmpty()
 
+    /** The channels of every source in order, each with its guide (its sources' guides first). */
     private fun rebuild(loaded: Boolean = true) {
         val out = ArrayList<TvChannel>()
         val guideIds = guideIds()
