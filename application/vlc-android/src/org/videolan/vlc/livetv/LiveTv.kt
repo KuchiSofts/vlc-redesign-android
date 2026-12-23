@@ -580,7 +580,9 @@ object LiveTv {
             val head = Xmltv.open(file).use { val b = ByteArray(64 * 1024); val n = it.read(b); if (n > 0) String(b, 0, n, Charsets.UTF_8) else "" }
             val playlist: Playlist
             val webList = cfg.url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
-            if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
+            if (RadioBrowser.isRadio(cfg.url)) {
+                playlist = Xmltv.open(file).bufferedReader(Charsets.UTF_8).use { RadioBrowser.parse(it) }
+            } else if (!M3u.isChannelList(head) && (head.contains("#EXT-X-") || !head.contains("#EXTM3U"))) {
                 // an HLS address (or a stream) is one channel, not a list
                 playlist = Playlist().apply { channels.add(Channel().also { it.name = cfg.name.ifEmpty { TvNet.hostOf(cfg.url) }; it.url = cfg.url }) }
             } else {
@@ -1366,7 +1368,7 @@ object LiveTv {
 
     private fun autoGuideIfDue(id: String) {
         val s = synchronized(lock) { sources.firstOrNull { it.id == id && it.enabled }?.let { copyOf(it) } } ?: return
-        if (s.autoGuideOff || s.kind == "account") return
+        if (s.autoGuideOff || s.kind == "account" || RadioBrowser.isRadio(s.url)) return
         val st = synchronized(lock) { states[id] } ?: return
         if (st.channels.isEmpty()) return
         val mine = synchronized(lock) { lastChannels.filter { it.sourceId == id } }

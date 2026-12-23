@@ -936,7 +936,7 @@ class TvSourcesDialog : DialogFragment() {
         catalogLoading = true
         Thread {
             val root = LiveTv.catalog()
-            val list = root.optJSONArray("sources")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
+            val list = root.optJSONArray("sources")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } + org.videolan.vlc.livetv.RadioBrowser.entries() } ?: emptyList()
             view?.post { catalog = list; catalogLoading = false; if (page == "catalog" || page == "guides") build() }
         }.start()
         LiveTv.updateCatalog { view?.post { catalog = null; loadCatalog() } }
