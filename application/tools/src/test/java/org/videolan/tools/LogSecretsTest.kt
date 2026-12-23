@@ -89,7 +89,7 @@ class LogSecretsTest {
             "--sout=#std{access=http{user=bob,pwd=hide},mux=ts}", "--sout=#x{pwd = my hide}", "--sout=#x{pwd={a,hide},b=c}", "--sout=#x{pwd=\"a\\\"hide,z\",b=c}", "--sout=#x{pwd=a\"b,hide\",b=c}", "--sout=#rtp{key=hide,salt=hide}",
             "--input-slave=http://h/get.php?username=bob&password=hide", "--sout=#std{access=shout,mux=ogg,dst=source:hide@localhost:8005/s}", "--sub-file=http://bob:my hide@host/a.srt",
             "--http-proxy=http://bob:p#hide@host", "--http-proxy=http://bob:p/hide@host", "--http-proxy=http://hide@host",
-            "--input-slave=http://h/get.php?username=bob&pass=hide", "--input-slave=http://h/a.ts?sig=hide", "--input-slave=http://h/live/bob/hide/1.ts", "--http-pass=hide", "--http-passw=hide",
+            "--input-slave=http://h/get.php?username=bob&pass=hide", "--input-slave=http://h/a.ts?sig=hide", "--input-slave=http://h/live/bob/hide/1.ts", "--input-slave=http://h:8080/bob/hide/123.ts", "--http-pass=hide", "--http-passw=hide",
             "--smb-pwd\n\nhide", "--smb-pwd\n--ftp-pwd\nhide", "--smb-pwd=\nhide", "--smb-user=bob --smb-pwd\nhide",
             "--sout=#std{access=shout,dst=//source:hide@h:8000/m}", "--sout=#std{dst=bob@x.com:hide@h/m}", "--sout=#std{dst=:hide@h/m}", "--sout-standard-dst source:hide@h/m"))
             for (end in listOf("\n", "\r\n"))

@@ -76,8 +76,8 @@ object LogSecrets {
     // a password in libVLC's options: a name with "=" or "{" after it, or with its value after a space or on the next line
     private val passwordOption = Regex("(?i)(?:$SECRET)\\s*[=\\{]|(?:^|\\s)[-:\u2013\u2014][\\w:\u2013\u2014-]*(?:$SECRET)\\s")
     private val passwordNext = Regex("(?i)(?:^|\\s)[\\w:\u2013\u2014-]*(?:$SECRET)\\s*=?\\s*$")
-    // http://user@host, dst=user:password@host, http://host/a?token=..., http://host/live/user/password/1
-    private val loginOption = Regex("(?i)://[^/]+@|(?:://|(?:^|[\\s=,\\{])(?://)?)[^/:,=]*:(?!//)[^@]*@|://\\S*\\?\\S*=|/(?:live|movie|series|timeshift|hlsr?|play)/[^/]+/[^/]+/")
+    // http://user@host, dst=user:password@host, http://host/a?token=..., http://host/live/user/password/1, http://host/user/password/1.ts
+    private val loginOption = Regex("(?i)://[^/]+@|(?:://|(?:^|[\\s=,\\{])(?://)?)[^/:,=]*:(?!//)[^@]*@|://\\S*\\?\\S*=|/(?:live|movie|series|timeshift|hlsr?|play)/[^/]+/[^/]+/|://[^/]+/[^/]+/[^/]+/\\d+(?:\\.\\w+)?(?:\\s|$)")
 
     /** A setting that names an address (a pinned folder), without the login in it. */
     fun withoutLogin(text: String) = text.replace(login, "$1")
