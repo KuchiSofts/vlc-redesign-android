@@ -37,6 +37,12 @@ class RadioBrowserTest {
     }
 
     @Test
+    fun onlyAnIdOfACountryNamesAFolder() {
+        assertTrue(RadioBrowser.isId(RadioBrowser.idOf("IL")))
+        assertFalse(listOf("", "../..", "radio-browser-il/..", "radio-browser-").any { RadioBrowser.isId(it) })
+    }
+
+    @Test
     fun nothingThereIsSaid() {
         assertEquals("no channels", RadioBrowser.parse("".reader()).error)
         assertEquals("no channels", RadioBrowser.parse("changeuuid,name,url\n".reader()).error)

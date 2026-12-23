@@ -116,8 +116,10 @@ object TvNavigation {
     }
 
     fun save(context: Context, order: List<String>, hidden: List<String>) {
+        // (a page the add-on keeps out was not in the dialog: it is not placed by its Save)
+        val before = keys(Settings.getInstance(context), ORDER)
         Settings.getInstance(context).edit {
-            putString(ORDER, order.joinToString(","))
+            putString(ORDER, order.filter { available(context, it) || it in before }.joinToString(","))
             putString(HIDDEN, hidden.joinToString(","))
         }
     }

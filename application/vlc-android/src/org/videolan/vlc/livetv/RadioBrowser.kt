@@ -34,6 +34,9 @@ object RadioBrowser {
 
     fun idOf(country: String) = "radio-browser-${country.lowercase(Locale.ROOT)}"
 
+    /** (the name of a folder: nothing but an id of ours) */
+    fun isId(id: String) = Regex("radio-browser-[a-z]{2}").matches(id)
+
     /** The source of a country, as the catalog adds it. */
     fun source(country: String): SourceConfig {
         val entry = entries().first { it.getString("id") == idOf(country) }

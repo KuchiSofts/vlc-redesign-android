@@ -362,7 +362,7 @@ object LiveTv {
                 if (config.id.isEmpty()) {
                     if (sources.any { sameSource(it, config) }) return false
                     // (a country of Radio keeps one id: added again, its favorite stations are there; several are added at once)
-                    config.id = if (RadioBrowser.isRadio(config.url) && config.catalogId.isNotEmpty()) config.catalogId else "s" + System.currentTimeMillis().toString(36)
+                    config.id = if (RadioBrowser.isId(config.catalogId)) config.catalogId else "s" + System.currentTimeMillis().toString(36)
                     sources.add(config)
                 } else {
                     val i = sources.indexOfFirst { it.id == config.id }

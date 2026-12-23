@@ -3,10 +3,10 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>A saved or shared log hides your logins and tokens, and so do the exported settings.</item>
-        <item>Remote Access opens in the browser again, and talks only to one that signed in with its code.</item>
-        <item>The lock screen, a car and the TV\'s home screen get a stream\'s name without its login.</item>
-        <item>The cloud backup is made only when your screen lock encrypts it.</item>
+        <item>Radio, a page of its own: the internet radio stations of the countries you choose.</item>
+        <item>Live TV opens at once, also when one of your sources does not answer.</item>
         <item>Live TV: catch-up works with more playlists.</item>
+        <item>The app opens again on the page you left, also after an update.</item>
+        <item>Live TV switched off in Settings leaves no empty page behind.</item>
     </string-array>
 </resources>
