@@ -13,7 +13,10 @@ object LogSecrets {
     private const val END = "\\s\"'<>`"
     // where an address begins: libvlc prints it without its scheme too (location='host/.., path `host/..)
     private const val HOST = "://|location='|path `"
+    private const val SECRET = "(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key)[\\w-]*|(?<![a-zA-Z0-9])(?:pw|key|salt|ck)"
     private val rules = listOf(
+        // (libVLC on an option of a chain: set config option: sout-http-pwd to ...)
+        Regex("(?i)(set config option: [\\w-]*(?:$SECRET) to ).*") to "$1*",
         // Authorization: ..., X-Emby-Token: ..., "AccessToken":"...", ftp-pwd=... (not BadTokenException: ...)
         Regex("(?i)(authorization|cookie|password|passwd|passphrase|pwd|token|secret|api[_-]?key)(?!\\w*(?:exception|error)\\b)([\\w-]*[\"']?\\s*:).*") to "$1$2*",
         Regex("(?i)(password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*\\s*=\\s*)(\"[^\"]*\"|'[^']*'|[^&,;$END]+)") to "$1$2*",
@@ -68,18 +71,24 @@ object LogSecrets {
 
     // (as JSON writes it too: "smb:\/\/user@nas")
     private val login = Regex("(://|:\\\\/\\\\/)[^/?#\\\\\"\\s]*@")
-    // (one option a line, as the app reads them: a password may have spaces and quotes in it)
-    private const val SECRET = "[\\w-]*(?:password|passwd|passphrase|pwd|token|secret)[\\w-]*"
-    private val passwordOption = Regex("(?i)(^|\\s)[-:]+$SECRET(?:=|\\s+(?![-:])).*")
-    // #std{access=http{user=...,pwd=...}}
-    private val chained = Regex("(?i)([\\{,]\\s*$SECRET=)(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^,\\}\\n]*)")
-    private val anyLogin = Regex("://[^\\s]*@")
+    // a password in libVLC's options: a name with "=" or "{" after it, or with its value after a space or on the next line
+    private val passwordOption = Regex("(?i)(?:$SECRET)\\s*[=\\{]|(?:^|\\s)[-:\u2013\u2014][\\w:\u2013\u2014-]*(?:$SECRET)\\s")
+    private val passwordNext = Regex("(?i)^\\s*[\\w:\u2013\u2014-]*(?:$SECRET)\\s*$")
+    // http://user@host, dst=user:password@host
+    private val loginOption = Regex("://[^/]*@|(?:://|[=,\\{]\\s*)[^/:,=@]+:(?!//)[^@]*@")
 
     /** A setting that names an address (a pinned folder), without the login in it. */
     fun withoutLogin(text: String) = text.replace(login, "$1")
 
-    /** libVLC's options, without those that give a password: "--smb-pwd=...". */
-    fun withoutPasswords(options: String) = options.replace(passwordOption, "$1").replace(chained, "$1").replace(anyLogin, "://")
+    /** libVLC's options, one a line, without the lines that hold a password: where it ends in a line is not guessed. */
+    fun withoutPasswords(options: String): String {
+        var next = false
+        return options.split(Regex("\\r?\\n")).filter {
+            val drop = next || passwordOption.containsMatchIn(it) || loginOption.containsMatchIn(it)
+            next = !next && passwordNext.containsMatchIn(it)
+            !drop && !next
+        }.joinToString("\n")
+    }
 
     /** A log an earlier version wrote as it was, before it is sent. */
     fun textOf(file: File) = file.readLines().joinToString("\n", postfix = "\n") { hide(it) }

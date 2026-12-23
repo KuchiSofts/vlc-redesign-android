@@ -83,11 +83,23 @@ class LogSecretsTest {
 
     @Test
     fun exportedOptionsHaveNoPassword() {
-        for ((text, wanted) in listOf("--smb-user=bob --smb-pwd=hide1 -vv" to "--smb-user=bob ", "--no-spu\n--sout-http-pwd=\"hide 2\"\n:rtsp-pwd=hide3" to "--no-spu\n\n", "--ftp-pwd hide4\n--loop" to "\n--loop",
-            "--smb-pwd=my hide5\n--no-spu" to "\n--no-spu", "--smb-pwd=\"hide6\n--sub-filter=x\n--foo=\"y\"" to "\n--sub-filter=x\n--foo=\"y\"", "--smb-pwd\nhide7\n-v" to "\n-v", "--smb-pwd=a,hide8;c" to "",
-            "--sout=#std{access=http{user=bob,pwd=hide9},mux=ts}" to "--sout=#std{access=http{user=bob,pwd=},mux=ts}", "--sout=#x{password=\"a,hide10\",b=c}" to "--sout=#x{password=,b=c}",
-            "--http-proxy=http://bob:p#hide11@host" to "--http-proxy=http://host",
-            "--key-play=Space --no-video-title-show" to "--key-play=Space --no-video-title-show")) assertEquals(wanted, LogSecrets.withoutPasswords(text))
+        // (the option before and the one after stay)
+        for (option in listOf("--smb-pwd=hide", "--SMB-PWD=my hide", "--smb-pwd=\"my hide", "--smb-pwd=a,hide;c", "--ftp-pwd hide", "--smb-pwd\nhide", "--smb-pwd\n-hide", ":rtsp-pwd=hide", "smb-pwd=my hide",
+            "\u2014smb-pwd=my hide", "--smb-pw=hide", "--smb-user=bob --smb-pwd=hide", "--srtp-key=hide", "--srtp-salt hide", "--ts-csa-ck=hide",
+            "--sout=#std{access=http{user=bob,pwd=hide},mux=ts}", "--sout=#x{pwd = my hide}", "--sout=#x{pwd={a,hide},b=c}", "--sout=#x{pwd=\"a\\\"hide,z\",b=c}", "--sout=#x{pwd=a\"b,hide\",b=c}", "--sout=#rtp{key=hide,salt=hide}",
+            "--input-slave=http://h/get.php?username=bob&password=hide", "--sout=#std{access=shout,mux=ogg,dst=source:hide@localhost:8005/s}", "--sub-file=http://bob:my hide@host/a.srt",
+            "--http-proxy=http://bob:p#hide@host", "--http-proxy=http://bob:p/hide@host", "--http-proxy=http://hide@host"))
+            for (end in listOf("\n", "\r\n"))
+                assertEquals(option, "--no-spu\n--loop", LogSecrets.withoutPasswords("--no-spu$end$option$end--loop"))
+        for (options in listOf("--key-play=Space --no-video-title-show", "--sub-filter=x\n\n--foo=\"y\"", "--http-referrer=https://www.youtube.com/@name", "--smb-user=bob\n-vv",
+            "--sout=#duplicate{dst=std{access=http,dst=http://h/a},dst=std{access=file,dst=/sdcard/a@b.ts}}")) assertEquals(options, LogSecrets.withoutPasswords(options))
+    }
+
+    @Test
+    fun theOptionsOfAChainAreHiddenInTheLog() {
+        assertEquals("set config option: sout-http-pwd to *", LogSecrets.hide("set config option: sout-http-pwd to my hide"))
+        assertEquals("set config option: sout-rtp-key to *", LogSecrets.hide("set config option: sout-rtp-key to hide"))
+        assertEquals("set config option: sout-http-mux to ts", LogSecrets.hide("set config option: sout-http-mux to ts"))
     }
 
     @Test
@@ -101,10 +113,11 @@ class LogSecretsTest {
 
     @Test
     fun aLongLineIsRead() {
-        for (piece in listOf("a:b ", "://", "@", "http://a:b@", "/live/", "?a=", "token", "&", "a1", "'", "(a:", "GET /", "location='", "a1b2c3d4e5/")) {
+        for (piece in listOf("a:b ", "://", "@", "http://a:b@", "/live/", "?a=", "token", "&", "a1", "'", "(a:", "GET /", "location='", "-", "-pwd", "{pwd", ",a:", "://a:", "a1b2c3d4e5/")) {
             val start = System.nanoTime()
             val hidden = LogSecrets.hide(piece.repeat(4096 / piece.length))
             assertFalse(hidden.isEmpty())
+            LogSecrets.withoutPasswords(piece.repeat(4096 / piece.length))
             assertTrue(piece, System.nanoTime() - start < 1_000_000_000L)
         }
     }

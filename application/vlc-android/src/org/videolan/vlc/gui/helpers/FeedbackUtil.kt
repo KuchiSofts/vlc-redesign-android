@@ -170,7 +170,7 @@ object FeedbackUtil {
             append("____________________________\r\n")
             append("Changed settings:\r\n")
             append("____________________________\r\n")
-            append("${LogSecrets.hide(LogSecrets.withoutPasswords(PreferenceParser.getChangedPrefsString(context)))}\r\n")
+            append("${LogSecrets.hide(PreferenceParser.getChangedPrefsString(context))}\r\n")
         } catch (e: Exception) {
             append("Cannot retrieve changed settings\r\n")
             append(Log.getStackTraceString(e))
