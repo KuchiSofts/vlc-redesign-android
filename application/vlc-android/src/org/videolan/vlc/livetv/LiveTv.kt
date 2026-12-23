@@ -470,10 +470,13 @@ object LiveTv {
     private fun startup() {
         val took = SystemClock.elapsedRealtime()
         loadConfig()
+        // (the pages know their sources from here: "Loading", not the page without any)
+        publish()
         val list = synchronized(lock) { sources.filter { it.enabled }.toList() }
         for (s in list) {
             val st = SourceState()
-            loadPlaylist(s, false, st)
+            // (one never downloaded is refreshDue's, after the others show: a server that is off held them all for 20 s)
+            if (playlistFile(s).exists()) loadPlaylist(s, false, st)
             if (s.autoGuide != null) st.autoKeys = readAutoKeys(s.id)
             synchronized(lock) { states[s.id] = st }
         }
@@ -1021,7 +1024,9 @@ object LiveTv {
                 val st = states[s.id] ?: continue
                 val mine = ordered.filter { it.sourceId == s.id } + ordered.filter { it.sourceId != s.id }
                 for (c in st.channels) {
-                    ++sequence
+                    // (the stations of a country are not counted: 5,000 of them moved the numbers of the channels after)
+                    val counted = !RadioBrowser.isRadio(s.url)
+                    if (counted) ++sequence
                     var key = s.id + if (c.tvgId.isEmpty()) "/n:" + c.name else "/i:" + c.tvgId
                     // the same channel twice in a list (two qualities)
                     if (!used.add(key)) {
@@ -1045,7 +1050,7 @@ object LiveTv {
                         if (!f.isNullOrEmpty()) { found = f; desc = g.descPath; break }
                     }
                     val channel = if (shift != 0 && guideIds[key].isNullOrEmpty()) c.copy().also { it.guideShiftSecs = shift } else c
-                    out.add(TvChannel(key, s.id, channel, if (c.number > 0) c.number else sequence, found, desc))
+                    out.add(TvChannel(key, s.id, channel, if (c.number > 0) c.number else if (counted) sequence else 0, found, desc))
                 }
             }
             ++revision
@@ -1080,7 +1085,7 @@ object LiveTv {
                 }
                 statuses.add(SourceStatus(s.id, s.name, s.kind, s.enabled, s.catalogId, mine.size, mine.count { it.hasGuide },
                     mine.maxOfOrNull { it.catchupDays } ?: 0, st?.busy == true, st?.stage ?: "", st?.received ?: 0, error,
-                    st?.playlistUpdated ?: 0, st?.hasVod == true, st?.hasSeries == true, s.epg.toList(), s.accountType,
+                    st?.playlistUpdated ?: 0, st?.hasVod == true, st?.hasSeries == true, RadioBrowser.isRadio(s.url), s.epg.toList(), s.accountType,
                     st?.refused == true, st?.check, st?.checking == true, s.autoGuide?.found ?: 0, s.autoGuide?.total ?: 0,
                     st?.autoBusy == true, st?.autoNone == true, guideStatuses, if (s.kind == "account") s.server else "", st?.matched ?: 0))
             }

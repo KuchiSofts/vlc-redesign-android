@@ -70,7 +70,7 @@ object TabletSidebar {
     private const val TAG_PIN = "rd_tablet_sidebar_pin"
 
     /** The desktop's own page: a window of 1600 dp and more (the TV layout at the design's size, RdTvDesignScale). */
-    private fun isDesktopPage(ctx: android.content.Context) = ctx.resources.configuration.screenWidthDp >= 1600
+    fun isDesktopPage(ctx: android.content.Context) = ctx.resources.configuration.screenWidthDp >= 1600
 
     fun MainActivity.applyTabletSidebar() {
         val rail = findViewById<NavigationRailView>(R.id.navigation_rail) ?: return
@@ -265,6 +265,7 @@ object TabletSidebar {
         R.id.nav_audio -> if (active) R.drawable.rd_tvd_songs_active else R.drawable.rd_tvd_songs
         R.id.nav_directories -> if (active) R.drawable.rd_tvd_streaming_active else R.drawable.rd_tvd_streaming
         R.id.nav_playlists -> if (active) R.drawable.rd_tvd_playlist_active else R.drawable.rd_tvd_playlist
+        R.id.nav_radio -> if (active) R.drawable.rd_tvd_radio_active else R.drawable.rd_tvd_radio
         R.id.nav_tv -> if (active) R.drawable.rd_tvd_tv_active else R.drawable.rd_tvd_tv
         else -> 0
     }
@@ -386,7 +387,10 @@ object TabletSidebar {
 
     private fun refresh(sidebar: LinearLayout, rail: NavigationRailView) {
         val ctx = sidebar.context
-        val current = checkedId(rail)
+        // the page shown (one opened from More is not in the rail, nor is More on the desktop's own page)
+        val shown = (ctx as? MainActivity)?.currentFragmentId ?: 0
+        val current = if (shown != 0 && (isDesktopPage(ctx) || (0 until sidebar.childCount).any { sidebar.getChildAt(it).getTag(R.id.rd_tablet_sidebar_label) == shown })) shown
+            else checkedId(rail)
         val main = UiTools.getColorFromAttribute(ctx, R.attr.font_default)
         val muted = UiTools.getColorFromAttribute(ctx, R.attr.rd_icon)
         val light = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES

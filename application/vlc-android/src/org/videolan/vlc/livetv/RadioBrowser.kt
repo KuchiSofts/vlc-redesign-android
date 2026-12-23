@@ -26,10 +26,18 @@ object RadioBrowser {
     /** An entry of the catalog for each country (shortcut: the 5,000 best liked stations of one; only the USA and
      *  Germany have more: read it in pages, as the desktop does, when someone misses one). */
     fun entries(locale: Locale = Locale.getDefault()): List<JSONObject> = Locale.getISOCountries().map { cc ->
-        JSONObject().put("id", "radio-browser-${cc.lowercase(Locale.ROOT)}").put("kind", "m3u")
+        JSONObject().put("id", idOf(cc)).put("kind", "m3u")
             .put("name", "Radio Browser: ${Locale("", cc).getDisplayCountry(locale)}").put("description", "radio-browser.info")
             .put("url", "$STATIONS$cc?hidebroken=true&order=votes&reverse=true&limit=5000")
             .put("countries", JSONArray().put(cc)).put("categories", JSONArray().put(CATEGORY)).put("price", "free")
+    }
+
+    fun idOf(country: String) = "radio-browser-${country.lowercase(Locale.ROOT)}"
+
+    /** The source of a country, as the catalog adds it. */
+    fun source(country: String): SourceConfig {
+        val entry = entries().first { it.getString("id") == idOf(country) }
+        return SourceConfig().apply { name = entry.getString("name"); url = entry.getString("url"); catalogId = entry.getString("id") }
     }
 
     /** The stations of a country, whose [address] names it. */

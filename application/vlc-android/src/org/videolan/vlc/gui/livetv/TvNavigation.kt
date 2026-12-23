@@ -1,6 +1,6 @@
 /*
  * VLC Redesign: the pages of the bottom bar and the rail in the order the user gave them (the desktop's
- * SidebarItems.qml and Edit Sidebar), with TV a page of its own while the Live TV add-on is on (off, its place
+ * SidebarItems.qml and Edit Sidebar), with TV and Radio pages of their own while the Live TV add-on is on (off, its place
  * is kept for when it comes back). A bottom bar holds five entries: the first four pages shown and More, the
  * others listed at the top of More; the rail holds every page shown.
  *
@@ -31,6 +31,7 @@ import org.videolan.vlc.R
 import org.videolan.vlc.gui.MainActivity
 import org.videolan.vlc.gui.MoreFragment
 import org.videolan.vlc.gui.helpers.RdStyle
+import org.videolan.vlc.gui.tablet.TabletSidebar
 import org.videolan.vlc.livetv.KEY_IPTV_ENABLED
 import org.videolan.vlc.livetv.LiveTv
 import org.videolan.vlc.util.Pins
@@ -45,11 +46,12 @@ object TvNavigation {
         Page("video", R.id.nav_video, R.string.rd_nav_videos, R.drawable.rd_nav_sel_videos),
         Page("music", R.id.nav_audio, R.string.rd_nav_music, R.drawable.rd_nav_sel_music),
         Page("tv", R.id.nav_tv, R.string.rd_nav_tv, R.drawable.rd_nav_sel_tv),
+        Page("radio", R.id.nav_radio, R.string.rd_nav_radio, R.drawable.rd_nav_sel_radio),
         Page("network", R.id.nav_directories, R.string.rd_nav_network, R.drawable.rd_nav_sel_browse),
         Page("playlists", R.id.nav_playlists, R.string.rd_tv_playlists, R.drawable.rd_nav_sel_playlists),
     )
     /** the design's sidebar (Figma 6261:15078), the Live TV add-on after its pages */
-    private val DESIGN_ORDER = listOf("home", "video", "music", "network", "playlists", "tv")
+    private val DESIGN_ORDER = listOf("home", "video", "music", "network", "playlists", "tv", "radio")
     private const val ORDER = "rd_sidebar_order"
     private const val HIDDEN = "rd_sidebar_hidden"
     /** Playlists is reached from More by default (as before the order could be edited) */
@@ -103,8 +105,8 @@ object TvNavigation {
         if (order.contains(key) || hidden.contains(key)) save(context, order - key, hidden - key)
     }
 
-    /** the page can be in the bar (TV: its add-on is on); a pin always can */
-    private fun available(context: Context, key: String) = key != "tv" || Settings.getInstance(context).getBoolean(KEY_IPTV_ENABLED, true)
+    /** the page can be in the bar (TV and Radio: their add-on is on); a pin always can */
+    private fun available(context: Context, key: String) = key != "tv" && key != "radio" || Settings.getInstance(context).getBoolean(KEY_IPTV_ENABLED, true)
 
     /** the pages shown, in their order (Home when none would be) */
     fun shown(context: Context): List<Page> {
@@ -120,10 +122,13 @@ object TvNavigation {
         }
     }
 
+    /** (the desktop's own page has More in its title bar: the seven places of its rail are all for pages) */
+    private fun hasMore(context: Context, view: NavigationBarView) = view is BottomNavigationView || !TabletSidebar.isDesktopPage(context)
+
     /** The pages of a bar: four and More on a bottom bar, every one and More on the rail. */
     fun barPages(context: Context, view: NavigationBarView): List<Page> {
         val shown = shown(context)
-        return if (view is BottomNavigationView) shown.take(4) else shown.take(view.maxItemCount - 1)
+        return if (view is BottomNavigationView) shown.take(4) else shown.take(view.maxItemCount - if (hasMore(context, view)) 1 else 0)
     }
 
     /** The pages that do not fit the bottom bar: listed at the top of More. */
@@ -132,13 +137,13 @@ object TvNavigation {
     /** The menus of the bottom bar and the rail rebuilt in the user's order. */
     fun apply(activity: MainActivity, views: List<NavigationBarView>, checked: Int) {
         for (v in views) {
-            val wanted = barPages(activity, v).map { it.id } + R.id.nav_more
+            val wanted = barPages(activity, v).map { it.id } + listOfNotNull(R.id.nav_more.takeIf { hasMore(activity, v) })
             val current = (0 until v.menu.size()).map { v.menu.getItem(it).itemId }
             if (wanted == current) continue
             v.menu.clear()
             for ((i, p) in barPages(activity, v).withIndex()) v.menu.add(0, p.id, i, p.title).setIcon(p.icon).isCheckable = true
-            v.menu.add(0, R.id.nav_more, 100, R.string.more).setIcon(R.drawable.rd_nav_sel_more).isCheckable = true
-            v.menu.findItem(checked)?.isChecked = true
+            if (hasMore(activity, v)) v.menu.add(0, R.id.nav_more, 100, R.string.more).setIcon(R.drawable.rd_nav_sel_more).isCheckable = true
+            if (checked != 0) (v.menu.findItem(checked) ?: v.menu.findItem(R.id.nav_more))?.isChecked = true
         }
     }
 
@@ -262,7 +267,7 @@ object TvNavigation {
             .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.rd_tv_reset_default, null)
             .setPositiveButton(R.string.rd_tv_save) { _, _ ->
-                // the pages not listed (TV, its add-on off) keep their place
+                // the pages not listed (TV and Radio, their add-on off) keep their place
                 val full = order(ctx).toMutableList()
                 val kept = full.filterNot { available(ctx, it) }
                 val merged = order.toMutableList()

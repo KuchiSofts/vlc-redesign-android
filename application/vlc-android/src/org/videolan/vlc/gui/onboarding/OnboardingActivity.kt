@@ -141,7 +141,7 @@ class OnboardingActivity : AppCompatActivity(), OnboardingFragmentListener {
             val keepLibrary = viewModel.rerun && !viewModel.folderChosen
             if (!keepLibrary) {
                 putInt(KEY_MEDIALIBRARY_SCAN, if (viewModel.scanStorages) ML_SCAN_ON else ML_SCAN_OFF)
-                putInt(KEY_FRAGMENT_ID, if (viewModel.scanStorages) R.id.nav_home else R.id.nav_directories)
+                putString(KEY_FRAGMENT_ID, if (viewModel.scanStorages) "home" else "network")
             }
             putString(KEY_APP_THEME, viewModel.theme.toString())
         }

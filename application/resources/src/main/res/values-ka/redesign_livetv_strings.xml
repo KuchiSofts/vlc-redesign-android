@@ -222,6 +222,7 @@
         <item quantity="other">ჩანაწერში ყურება %1$d დღე</item>
     </plurals>
     <string name="rd_nav_tv">ტელევიზია</string>
+    <string name="rd_nav_radio">რადიო</string>
     <string name="rd_tv_category">კატეგორია</string>
     <string name="rd_tv_accounts">ანგარიშები</string>
     <string name="rd_tv_add_account">ანგარიშის დამატება</string>

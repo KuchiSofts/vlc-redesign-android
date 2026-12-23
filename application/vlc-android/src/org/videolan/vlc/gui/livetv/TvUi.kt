@@ -192,7 +192,7 @@ internal fun Context.tvBadge(text: CharSequence, icon: Int = 0, accent: Boolean 
 /** TvLogo.qml: the logo on the thumbnail well, the initials until it comes. */
 internal class TvLogoView(context: Context, private val sizeDp: Float, private val dark: Boolean = false) : FrameLayout(context) {
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    private val initials = context.tvText("", sizeDp / 3.2f, if (dark) 0xFF6B6B6B.toInt() else context.tvColor(R.color.rd_fg_a3), medium = true).apply { gravity = Gravity.CENTER }
+    private val initials = context.tvText("", sizeDp / 3.2f, if (dark) 0xFF6B6B6B.toInt() else context.tvColor(R.color.rd_fg_a3), medium = true).apply { gravity = Gravity.CENTER; textAlignment = TEXT_ALIGNMENT_CENTER }
     var wellVisible = true
         set(v) { field = v; background = if (v) rounded(if (dark) 0xFF171717.toInt() else context.tvColor(R.color.rd_tv_logo_well), context.tvDp(6f)) else null }
 

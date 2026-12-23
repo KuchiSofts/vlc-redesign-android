@@ -47,6 +47,9 @@ class RadioBrowserTest {
         val e = RadioBrowser.entries(Locale.ENGLISH).single { it.getString("id") == "radio-browser-il" }
         assertEquals("Radio Browser: Israel", e.getString("name"))
         assertTrue(RadioBrowser.isRadio(e.getString("url")))
+        // (the Radio page adds the same source, so each sees what the other added)
+        val source = RadioBrowser.source("IL")
+        assertEquals(e.getString("url") to "radio-browser-il", source.url to source.catalogId)
         assertTrue(TvCatalogRules.recommended(e, "IL", listOf("he"), false))
     }
 }

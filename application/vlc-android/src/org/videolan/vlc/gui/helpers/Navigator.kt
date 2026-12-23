@@ -86,6 +86,7 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
         currentFragmentId = intent.getIntExtra(EXTRA_TARGET, 0)
         if (state !== null) {
             currentFragment = supportFragmentManager.getFragment(state, "current_fragment")
+            currentFragmentId = state.getInt(EXTRA_TARGET, currentFragmentId)
         }
         lifecycle.addObserver(this@Navigator)
         navigationView = listOf(findViewById(R.id.navigation), findViewById(R.id.navigation_rail))
@@ -99,21 +100,23 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
 
     override fun onStart(owner: LifecycleOwner) {
         refreshPages()
-        if (currentFragmentId == R.id.nav_tv && !org.videolan.vlc.livetv.LiveTv.enabled) currentFragmentId = defaultFragmentId
+        if (liveTvOff(currentFragmentId)) currentFragmentId = defaultFragmentId
         if (currentFragment === null && !currentIdIsExtension()) showFragment(if (currentFragmentId != 0) currentFragmentId else savedPage())
         navigationView.forEach { it.setOnItemSelectedListener(this) }
     }
 
     /**
-     * VLC Redesign: the page the last run ended on. It is kept as a resource id, and those change from one version
-     * to the next: after an update, an id that is no page any more opened the video page while the bar still marked
-     * Home. One that is none of today's pages (or TV with the Live TV add-on off) opens the default page.
+     * VLC Redesign: the page the last run ended on, by its key: a resource id changes from one version to the next (after
+     * an update the number of TV was Radio's). One that is no page (or TV with the Live TV add-on off) opens the default.
      */
-    private fun savedPage(): Int = settings.getInt(KEY_FRAGMENT_ID, defaultFragmentId).let {
-        if (it !in pages || (it == R.id.nav_tv && !org.videolan.vlc.livetv.LiveTv.enabled)) defaultFragmentId else it
+    private fun savedPage(): Int = (pages[settings.getString(KEY_FRAGMENT_ID, "")] ?: defaultFragmentId).let {
+        if (liveTvOff(it)) defaultFragmentId else it
     }
 
-    private val pages = setOf(R.id.nav_home, R.id.nav_video, R.id.nav_audio, R.id.nav_directories, R.id.nav_playlists, R.id.nav_more, R.id.nav_tv)
+    private val pages = org.videolan.vlc.gui.livetv.TvNavigation.pages.associate { it.key to it.id } + ("more" to R.id.nav_more)
+
+    /** TV or Radio, the Live TV add-on off */
+    private fun liveTvOff(id: Int) = (id == R.id.nav_tv || id == R.id.nav_radio) && !org.videolan.vlc.livetv.LiveTv.enabled
 
     override fun onStop(owner: LifecycleOwner) {
         navigationView.forEach { it.setOnItemSelectedListener(null) }
@@ -129,6 +132,7 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
             R.id.nav_more -> MoreFragment()
             R.id.nav_home -> HomeFragment()
             R.id.nav_tv -> org.videolan.vlc.gui.livetv.TvFragment()
+            R.id.nav_radio -> org.videolan.vlc.gui.livetv.TvFragment.radio()
             else -> VideoBrowserFragment()
         }
     }
@@ -182,6 +186,7 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
         R.id.nav_audio -> ID_AUDIO
         R.id.nav_directories -> ID_DIRECTORIES
         R.id.nav_tv -> "tv"
+        R.id.nav_radio -> "radio"
         else -> ID_VIDEO
     }
 
@@ -190,7 +195,7 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
         if (!::navigationView.isInitialized) return
         org.videolan.vlc.gui.livetv.TvNavigation.apply(activity, navigationView, currentFragmentId)
         with(TabletSidebar) { activity.refreshTabletSidebar() }
-        if (currentFragmentId == R.id.nav_tv && !org.videolan.vlc.livetv.LiveTv.enabled && currentFragment != null) showFragment(defaultFragmentId)
+        if (liveTvOff(currentFragmentId) && currentFragment != null) showFragment(defaultFragmentId)
     }
 
     /** VLC Redesign: a page that is not in the bar (listed in More) opened in its place. */
@@ -227,15 +232,16 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
 
 
     private fun updateCheckedItem(id: Int) {
+        /* Save the tab status in pref */
+        pages.entries.firstOrNull { it.value == id }?.let { p -> settings.edit { putString(KEY_FRAGMENT_ID, p.key) } }
         val currentId = currentFragmentId
         navigationView.forEach {
-            val target = it.menu.findItem(id)
-            if (id != it.selectedItemId && target != null) {
+            // (a page that is not in the bar is one of More's)
+            val target = it.menu.findItem(id) ?: it.menu.findItem(R.id.nav_more)
+            if (target != null && target.itemId != it.selectedItemId) {
                 val current = it.menu.findItem(currentId)
                 if (current != null) current.isChecked = false
                 target.isChecked = true
-                /* Save the tab status in pref */
-                settings.edit { putInt(KEY_FRAGMENT_ID, id) }
             }
         }
     }

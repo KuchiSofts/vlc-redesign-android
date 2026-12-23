@@ -255,6 +255,8 @@ data class SourceStatus(
     val updated: Long,
     val vod: Boolean,
     val series: Boolean,
+    /** a country's stations (RadioBrowser), a source of the Radio page */
+    val radio: Boolean,
     val epg: List<String>,
     val accountType: String = "",
     /** its account's sign-in refused (a search, an update): said on its row until it works */

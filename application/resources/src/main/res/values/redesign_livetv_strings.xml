@@ -4,6 +4,7 @@
      catalogues. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="rd_nav_tv">TV</string>
+    <string name="rd_nav_radio">Radio</string>
     <string name="rd_tv_live_tv">Live TV</string>
     <string name="rd_tv_addon">Live TV (IPTV) add-on</string>
     <string name="rd_tv_addon_help">Shows TV in the library: the channels of your IPTV playlists and accounts, with their programme guide. Off, nothing of it is loaded.</string>
