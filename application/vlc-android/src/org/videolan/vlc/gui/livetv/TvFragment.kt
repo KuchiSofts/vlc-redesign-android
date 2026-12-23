@@ -451,7 +451,7 @@ class TvFragment : BaseFragment(), Filterable {
         val key = listOf(state.channels, adult, favorites, group, q, view, if (group == "recent") LiveTv.recent else null,
             settings.getBoolean(KEY_IPTV_NEXT, true), settings.getBoolean(KEY_IPTV_PROGRESS, true), settings.getBoolean(KEY_IPTV_DESCRIPTIONS, true))
         if (key != listKey) {
-            if (q.isNotEmpty()) list = list.filter { it.name.lowercase().contains(q) || it.number.toString() == q }
+            if (q.isNotEmpty()) list = list.filter { it.name.lowercase().contains(q) || (!radio && it.number.toString() == q) }
             listKey = key
             shown = list
             // (the remote on a channel while the list is made again, a source updating: it stays on the channel's

@@ -128,11 +128,17 @@ object TvNavigation {
     /** The pages of a bar: four and More on a bottom bar, every one and More on the rail. */
     fun barPages(context: Context, view: NavigationBarView): List<Page> {
         val shown = shown(context)
-        return if (view is BottomNavigationView) shown.take(4) else shown.take(view.maxItemCount - if (hasMore(context, view)) 1 else 0)
+        return fit(shown, if (view is BottomNavigationView) 4 else view.maxItemCount - if (hasMore(context, view)) 1 else 0, radioPlaced(context))
     }
 
+    private fun radioPlaced(context: Context) = "radio" in keys(Settings.getInstance(context), ORDER)
+
+    /** The pages in [places] places: Radio takes none from a page the user had there before, until they place it themselves. */
+    internal fun fit(shown: List<Page>, places: Int, radioPlaced: Boolean) =
+        (if (radioPlaced || shown.size <= places) shown else shown.filter { it.key != "radio" }).take(places)
+
     /** The pages that do not fit the bottom bar: listed at the top of More. */
-    fun overflow(context: Context): List<Page> = shown(context).drop(4).filter { it.key != "playlists" }
+    fun overflow(context: Context): List<Page> = shown(context).let { it - fit(it, 4, radioPlaced(context)).toSet() }.filter { it.key != "playlists" }
 
     /** The menus of the bottom bar and the rail rebuilt in the user's order. */
     fun apply(activity: MainActivity, views: List<NavigationBarView>, checked: Int) {

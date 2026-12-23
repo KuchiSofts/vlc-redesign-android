@@ -361,7 +361,8 @@ object LiveTv {
             synchronized(lock) {
                 if (config.id.isEmpty()) {
                     if (sources.any { sameSource(it, config) }) return false
-                    config.id = "s" + System.currentTimeMillis().toString(36)
+                    // (a country of Radio keeps one id: added again, its favorite stations are there; several are added at once)
+                    config.id = if (RadioBrowser.isRadio(config.url) && config.catalogId.isNotEmpty()) config.catalogId else "s" + System.currentTimeMillis().toString(36)
                     sources.add(config)
                 } else {
                     val i = sources.indexOfFirst { it.id == config.id }
@@ -410,6 +411,8 @@ object LiveTv {
      * the worker's queue behind it). Its files are deleted after, and what the stop cut off for the others is updated.
      */
     fun removeSource(id: String) {
+        // (this one: a country added again meanwhile has the same id)
+        val gone = if (configLoaded) synchronized(lock) { sources.filter { it.id == id } } else null
         if (configLoaded) {
             val busy: Boolean
             synchronized(lock) {
@@ -425,7 +428,7 @@ object LiveTv {
         }
         post {
             synchronized(lock) {
-                sources.removeAll { it.id == id }
+                sources.removeAll { s -> s.id == id && (gone == null || gone.any { it === s }) }
                 states.remove(id)
             }
             saveConfig()

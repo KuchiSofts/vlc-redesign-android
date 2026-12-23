@@ -195,7 +195,8 @@ class Navigator : NavigationBarView.OnItemSelectedListener, DefaultLifecycleObse
         if (!::navigationView.isInitialized) return
         org.videolan.vlc.gui.livetv.TvNavigation.apply(activity, navigationView, currentFragmentId)
         with(TabletSidebar) { activity.refreshTabletSidebar() }
-        if (liveTvOff(currentFragmentId) && currentFragment != null) showFragment(defaultFragmentId)
+        // (the page itself is looked at too: back from Settings the id is Home's already)
+        if (currentFragment != null && (liveTvOff(currentFragmentId) || (currentFragment is org.videolan.vlc.gui.livetv.TvFragment && !org.videolan.vlc.livetv.LiveTv.enabled))) showFragment(defaultFragmentId)
     }
 
     /** VLC Redesign: a page that is not in the bar (listed in More) opened in its place. */
