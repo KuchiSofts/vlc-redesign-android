@@ -153,7 +153,7 @@ object SecretGenerator {
 
     @SuppressLint("ApplySharedPref")
     private fun removeSavedSharedPreferences(context: Context) {
-        val clearedPreferencesSuccessfully: Boolean = Settings.getInstance(context).edit().remove(ENCRYPTED_KEY_NAME).commit()
+        val clearedPreferencesSuccessfully: Boolean = Settings.getRemoteAccess(context).edit().remove(ENCRYPTED_KEY_NAME).commit()
         Log.d(LOG_TAG,"Cleared secret key shared preferences $clearedPreferencesSuccessfully")
     }
 
@@ -181,14 +181,14 @@ object SecretGenerator {
     @SuppressLint("ApplySharedPref")
     @Throws(CertificateException::class, NoSuchPaddingException::class, InvalidKeyException::class, NoSuchAlgorithmException::class, KeyStoreException::class, NoSuchProviderException::class, UnrecoverableEntryException::class, IOException::class)
     private fun saveEncryptedKey(context: Context) {
-        var encryptedKeyBase64encoded: String? = Settings.getInstance(context).getString(ENCRYPTED_KEY_NAME, null)
+        var encryptedKeyBase64encoded: String? = Settings.getRemoteAccess(context).getString(ENCRYPTED_KEY_NAME, null)
         if (encryptedKeyBase64encoded == null) {
             val key = ByteArray(16)
             val secureRandom = SecureRandom()
             secureRandom.nextBytes(key)
             val encryptedKey = rsaEncryptKey(key)
             encryptedKeyBase64encoded = Base64.encodeToString(encryptedKey, Base64.DEFAULT)
-            val edit: SharedPreferences.Editor = Settings.getInstance(context).edit()
+            val edit: SharedPreferences.Editor = Settings.getRemoteAccess(context).edit()
             edit.putString(ENCRYPTED_KEY_NAME, encryptedKeyBase64encoded)
             val successfullyWroteKey: Boolean = edit.commit()
             if (!successfullyWroteKey) {
@@ -210,7 +210,7 @@ object SecretGenerator {
     }
 
     private fun getSecretKeyFromSharedPreferences(context: Context): String? {
-        return Settings.getInstance(context).getString(ENCRYPTED_KEY_NAME, null)
+        return Settings.getRemoteAccess(context).getString(ENCRYPTED_KEY_NAME, null)
     }
 
     @RequiresApi(api = Build.VERSION_CODES.M)
@@ -243,7 +243,7 @@ object SecretGenerator {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             cipher = Cipher.getInstance(AES_MODE_M_OR_GREATER)
             val iv = generateRandomBytes()
-            Settings.getInstance(context).putSingle(KEYSTORE_PASSWORD_IV, Base64.encodeToString(iv, Base64.DEFAULT))
+            Settings.getRemoteAccess(context).putSingle(KEYSTORE_PASSWORD_IV, Base64.encodeToString(iv, Base64.DEFAULT))
             cipher.init(Cipher.ENCRYPT_MODE, secretKeyAPIMorGreater,
                     GCMParameterSpec(128, iv))
         } else {
@@ -283,7 +283,7 @@ object SecretGenerator {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 c = Cipher.getInstance(AES_MODE_M_OR_GREATER)
-                val iv = Base64.decode(Settings.getInstance(context).getString(KEYSTORE_PASSWORD_IV, ""), Base64.DEFAULT)
+                val iv = Base64.decode(Settings.getRemoteAccess(context).getString(KEYSTORE_PASSWORD_IV, ""), Base64.DEFAULT)
                 c.init(Cipher.DECRYPT_MODE, secretKeyAPIMorGreater, GCMParameterSpec(128, iv))
             } else {
                 c = Cipher.getInstance(AES_MODE_LESS_THAN_M, CIPHER_PROVIDER_NAME_ENCRYPTION_DECRYPTION_AES)

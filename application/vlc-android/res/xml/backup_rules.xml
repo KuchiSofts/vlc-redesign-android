@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="root" path="db"/>
-    <exclude domain="root" path="app_db"/>
-    <exclude domain="root" path="keystore"/>
-    <exclude domain="root" path="app_keystore"/>
-    <!-- VLC Redesign: the keys and accounts of the subtitle services (util/SubtitleSecrets) never leave the device -->
-    <exclude domain="sharedpref" path="rd_subtitle_secrets.xml"/>
-    <!-- VLC Redesign: Live TV (its accounts, lists and the addresses in them carry the providers' passwords and
-         tokens; the passwords are encrypted by this device's keystore) never leaves the device either -->
-    <exclude domain="file" path="livetv"/>
+    <!-- VLC Redesign: up to Android 8.1 no copy is encrypted with the screen lock (xml-v28 has the rules for it), and
+         the last video played has its address, with any login in it, in the settings: nothing is kept (a file that
+         isn't there). The settings can be exported. -->
+    <include domain="file" path="nothing"/>
 </full-backup-content>
-

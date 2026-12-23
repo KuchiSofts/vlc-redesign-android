@@ -89,6 +89,7 @@ class TvHttpTest {
                         if (line.isEmpty()) break
                         headers[line.substringBefore(':').trim().lowercase()] = line.substringAfter(':').trim()
                     }
+                    repeat(headers["content-length"]?.toInt() ?: 0) { input.read() }
                     val parts = first.split(' ')
                     val r = handler(parts[0], parts.getOrElse(1) { "/" }, headers)
                     val body = r.body.toByteArray(Charsets.UTF_8)
@@ -146,5 +147,49 @@ class TvHttpTest {
         val none = TvHttp.request(TvRequest("http://127.0.0.1:1/x", timeoutMs = 2000))
         assertEquals(0, none.status)
         assertTrue(none.error, none.error.isNotEmpty() && !none.error.contains("127.0.0.1"))
+    }
+
+    /** a server that sends the request on: the token and the sign-in stay with the account's own server */
+    @Test
+    fun aRedirectionToAnotherHostGetsNoToken() {
+        val seen = ArrayList<Map<String, String>>()
+        val other = serve { method, uri, headers -> seen.add(headers + ("method" to method)); if (uri == "/x" && headers["authorization"] == null && seen.size == 3) Reply(401, "WWW-Authenticate: Basic realm=\"x\"") else Reply(200, body = "other") }
+        var port = 0
+        val own = serve { method, uri, headers ->
+            seen.add(headers + ("method" to method))
+            when (uri) {
+                "/away" -> Reply(302, "Location: http://localhost:${other.localPort}/x")
+                "/near" -> Reply(302, "Location: /here")
+                "/signed" -> if (headers["authorization"] == null) Reply(401, "WWW-Authenticate: Basic realm=\"own\"") else Reply(302, "Location: http://localhost:${other.localPort}/y")
+                "/loop" -> Reply(302, "Location: http://127.0.0.1:$port/loop")
+                "/file" -> Reply(302, "Location: file:///etc/hosts")
+                else -> Reply(200, body = "own")
+            }
+        }
+        port = own.localPort
+        val secret = mapOf("X-Emby-Token" to "made-up-token", "User-Agent" to "test")
+        try {
+            assertEquals("other", TvHttp.request(TvRequest("http://127.0.0.1:$port/away", headers = secret)).body)
+            assertEquals("made-up-token", seen[0]["x-emby-token"])
+            assertNull(seen[1]["x-emby-token"])
+            assertEquals("test", seen[1]["user-agent"])
+            // another host that asks for a sign-in gets none
+            seen.removeAt(1)
+            assertEquals(401, TvHttp.request(TvRequest("http://127.0.0.1:$port/away", auth = TvAuth("demo", "secret"))).status)
+            seen.clear()
+            // its own server took the sign-in, and then sends it on: the other one does not get it
+            assertEquals("other", TvHttp.request(TvRequest("http://127.0.0.1:$port/signed", auth = TvAuth("demo", "secret"))).body)
+            assertEquals(listOf(false, true, false), seen.map { "authorization" in it })
+            seen.clear()
+            // the same server keeps it; what was sent is not sent again (as Java does)
+            assertEquals("own", TvHttp.request(TvRequest("http://127.0.0.1:$port/near", method = "POST", headers = secret, body = "x")).body)
+            assertEquals("made-up-token", seen[1]["x-emby-token"])
+            assertEquals("GET", seen[1]["method"])
+            assertEquals(302, TvHttp.request(TvRequest("http://127.0.0.1:$port/loop")).status)
+            assertEquals(302, TvHttp.request(TvRequest("http://127.0.0.1:$port/file")).status)
+        } finally {
+            own.close()
+            other.close()
+        }
     }
 }

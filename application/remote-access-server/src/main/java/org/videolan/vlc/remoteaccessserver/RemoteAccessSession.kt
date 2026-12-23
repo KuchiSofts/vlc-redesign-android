@@ -35,10 +35,11 @@ import io.ktor.server.auth.Principal
 import io.ktor.server.response.respond
 import io.ktor.server.sessions.sessions
 import io.ktor.util.pipeline.PipelineContext
+import org.videolan.resources.AppContextProvider
+import org.videolan.tools.KEY_VALID_SESSIONS
+import org.videolan.tools.Settings
 import org.videolan.tools.putSingle
 import org.videolan.vlc.remoteaccessserver.ssl.SecretGenerator
-
-private const val VALID_SESSIONS = "valid_sessions"
 
 object RemoteAccessSession {
     val maxAge = if (BuildConfig.DEBUG) 4 * 3600L else 3600L * 24L * 365L
@@ -50,12 +51,12 @@ object RemoteAccessSession {
      */
     suspend fun PipelineContext<Unit, ApplicationCall>.verifyLogin(settings: SharedPreferences) {
         if (RemoteAccessServer.byPassAuth) return
-        val sessions: List<UserSession> = getSessions(settings)
+        val sessions: List<UserSession> = getSessions()
         val userSession: UserSession? = call.sessions.get("user_session") as? UserSession
         val loggedIn = userSession != null && sessions.firstOrNull { it.id == userSession.id } != null
         if (userSession != null) sessions.firstOrNull { it.id == userSession.id }?.let {
             it.maxAge = System.currentTimeMillis() + maxAge
-            saveSessions(settings, sessions)
+            saveSessions(sessions)
         }
         if (!loggedIn) {
             call.respond(HttpStatusCode.Unauthorized)
@@ -65,31 +66,33 @@ object RemoteAccessSession {
         }
     }
 
+    // VLC Redesign: the sessions are kept apart from the settings, out of the backups
+    private val store get() = Settings.getRemoteAccess(AppContextProvider.appContext)
+
     /**
      * Get all the valid sessions and trim the expired ones if needed
      *
-     * @param settings the settings to retrieve the sessions
      * @return a list of valid sessions
      */
-    private fun getSessions(settings: SharedPreferences): List<UserSession> {
-        val sessionsString = settings.getString(VALID_SESSIONS, "[]") ?: "[]"
+    private fun getSessions(): List<UserSession> {
+        val sessionsString = store.getString(KEY_VALID_SESSIONS, "[]") ?: "[]"
         val moshi: Moshi = Moshi.Builder().build()
         val type = Types.newParameterizedType(MutableList::class.java, UserSession::class.java)
 
         val adapter: JsonAdapter<List<UserSession>> = moshi.adapter(type)
         adapter.fromJson(sessionsString)?.let {
-            saveSessions(settings, it.filter { it.maxAge > System.currentTimeMillis() + 3600 })
+            saveSessions(it.filter { it.maxAge > System.currentTimeMillis() + 3600 })
             return it
         }
         return listOf()
     }
 
-    private fun saveSessions(settings: SharedPreferences, newList: List<UserSession>) {
+    private fun saveSessions(newList: List<UserSession>) {
         val moshi: Moshi = Moshi.Builder().build()
         val type = Types.newParameterizedType(MutableList::class.java, UserSession::class.java)
         val adapter: JsonAdapter<List<UserSession>> = moshi.adapter(type)
 
-        settings.putSingle(VALID_SESSIONS, adapter.toJson(newList))
+        store.putSingle(KEY_VALID_SESSIONS, adapter.toJson(newList))
     }
 
 
@@ -102,9 +105,9 @@ object RemoteAccessSession {
     fun injectCookie(call: ApplicationCall, settings: SharedPreferences) {
         val id = SecretGenerator.generateRandomString()
         val value = UserSession(id = id, System.currentTimeMillis() + maxAge)
-        val newList = getSessions(settings).toMutableList()
+        val newList = getSessions().toMutableList()
         newList.add(value)
-        saveSessions(settings, newList.toList())
+        saveSessions(newList.toList())
         call.sessions.set("user_session", value)
     }
 }

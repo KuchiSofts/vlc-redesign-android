@@ -301,7 +301,12 @@ object VLCOptions {
             text("rd_cast_http_port").toIntOrNull()?.takeIf { it in 1024..65535 }?.let { options.add("--sout-chromecast-http-port=$it") }
             // libvlc 3 on Android has no --http-proxy (it is the Windows build's only): its vlc_getProxyUrl() reads
             // the Java properties http.proxyHost / http.proxyPort, so the desktop's HTTP proxy is set there
-            applyHttpProxy(text("rd_http_proxy"))
+            // (Java's properties take no login: one that was typed isn't kept)
+            text("rd_http_proxy").let { typed ->
+                val proxy = typed.substringAfterLast('@')
+                if (proxy != typed) pref.edit().putString("rd_http_proxy", proxy).apply()
+                applyHttpProxy(proxy)
+            }
             // the desktop's Ignored file extensions: the user's, left out of the folders libvlc opens on top of its own
             org.videolan.tools.rdIgnoredExtensions(text(org.videolan.tools.KEY_RD_IGNORE_FILETYPES)).takeIf { it.isNotEmpty() }?.let { options.add("--ignore-filetypes=" + org.videolan.tools.RD_LIBVLC_IGNORED + "," + it) }
             // the quality alone does nothing: as on the desktop, the "postproc" video filter has to run as well

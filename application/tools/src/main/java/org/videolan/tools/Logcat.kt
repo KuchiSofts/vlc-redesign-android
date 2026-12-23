@@ -72,7 +72,7 @@ class Logcat : Runnable {
             var line = br.readLine()
 
             while (line != null) {
-                mCallback!!.onLog(line)
+                mCallback!!.onLog(LogSecrets.hide(line)) // (VLC Redesign: no login or token in it)
                 line = br.readLine()
             }
         } catch (e: IOException) {
@@ -148,7 +148,7 @@ class Logcat : Runnable {
             try {
                 var line = br.readLine()
                 while (line != null) {
-                    bw.write(line)
+                    bw.write(LogSecrets.hide(line))
                     bw.newLine()
                     line = br.readLine()
                 }
@@ -180,7 +180,7 @@ class Logcat : Runnable {
                 var line = br.readLine()
 
                 while (line != null) {
-                    log.append(line + "\n")
+                    log.append(LogSecrets.hide(line) + "\n")
                     line = br.readLine()
                 }
 

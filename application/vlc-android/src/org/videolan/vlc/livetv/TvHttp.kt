@@ -48,30 +48,46 @@ object TvHttp {
         var authorization: String? = null
         var answer: TvAnswer
         var attempt = 0
+        val origin = URL(r.url)
+        var url = origin
+        var headers = r.headers
+        var method = r.method
+        var redirects = 0
         while (true) {
             if (cancel?.get() == true) throw CancelledException()
-            val c = (URL(r.url).openConnection() as HttpURLConnection)
+            val c = (url.openConnection() as HttpURLConnection)
             org.videolan.vlc.util.RdTls.apply(c)
             c.connectTimeout = minOf(r.timeoutMs, 20_000)
             c.readTimeout = r.timeoutMs
-            c.instanceFollowRedirects = true
-            c.requestMethod = r.method
+            c.instanceFollowRedirects = false
+            c.requestMethod = method
             c.setRequestProperty("User-Agent", r.headers["User-Agent"] ?: TvNet.USER_AGENT)
-            for ((k, v) in r.headers) if (k != "User-Agent") c.setRequestProperty(k, v)
+            for ((k, v) in headers) if (k != "User-Agent") c.setRequestProperty(k, v)
             if (authorization != null) c.setRequestProperty("Authorization", authorization)
-            val data = r.body?.toByteArray(Charsets.UTF_8)
+            val data = r.body?.takeIf { method == r.method }?.toByteArray(Charsets.UTF_8)
             if (data != null) {
                 c.doOutput = true
                 c.setFixedLengthStreamingMode(data.size)
                 c.outputStream.use { it.write(data) }
             }
             val status = c.responseCode
-            if (status == 401 && attempt == 0 && r.auth != null && !r.auth.isEmpty) {
+            val next = if (status in setOf(301, 302, 303, 307, 308)) c.getHeaderField("Location")?.let { URL(url, it) } else null
+            // sent on, as Java does it (a POST becomes a GET, never with its body), but the token and the sign-in stay
+            // with the account's own server
+            if (next != null && next.protocol in setOf("http", "https") && !(url.protocol == "https" && next.protocol == "http")
+                    && (status < 304 || method == "GET") && ++redirects <= 8) {
+                c.disconnect()
+                url = next
+                if (method != "GET") method = "GET"
+                if (!sameServer(origin, next)) { headers = emptyMap(); authorization = null }
+                continue
+            }
+            if (status == 401 && attempt == 0 && r.auth != null && !r.auth.isEmpty && sameServer(origin, url)) {
                 // the server says how it wants the account: answered once
                 val challenge = c.getHeaderField("WWW-Authenticate") ?: ""
                 c.errorStream?.close()
                 c.disconnect()
-                authorization = authorizationFor(challenge, r.auth, r.method, URL(r.url))
+                authorization = authorizationFor(challenge, r.auth, method, url)
                 if (authorization != null) { attempt++; continue }
                 answer = TvAnswer(401, "")
                 break
@@ -89,6 +105,10 @@ object TvHttp {
         // (its kind only: a message may hold the address, and a token with it)
         TvAnswer(0, "", e.javaClass.simpleName)
     }
+
+    /** The server a sign-in is for: the same host, moved to https on any port or at its own port, never from https to http. */
+    fun sameServer(origin: URL, u: URL) = u.host.equals(origin.host, ignoreCase = true) && (u.protocol == "https" ||
+            u.protocol == origin.protocol && (if (u.port == -1) u.defaultPort else u.port) == (if (origin.port == -1) origin.defaultPort else origin.port))
 
     private fun read(input: java.io.InputStream, limit: Int, cancel: AtomicBoolean?, truncate: Boolean = false): String {
         val out = ByteArrayOutputStream()

@@ -40,6 +40,7 @@ import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.resources.AndroidDevices
 import org.videolan.tools.AppScope
 import org.videolan.tools.KEY_ALWAYS_FAST_SEEK
+import org.videolan.tools.LogSecrets
 import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PlaybackService
 import org.videolan.vlc.R
@@ -49,6 +50,7 @@ import org.videolan.vlc.media.PlayerController
 import org.videolan.vlc.media.PlaylistManager
 import org.videolan.vlc.media.PlaylistOrchestrator
 import org.videolan.vlc.util.setResumeProgram
+import org.videolan.vlc.util.updateFrom
 import org.videolan.vlc.util.updateNextProgramAfterThumbnailGeneration
 
 /**
@@ -172,7 +174,7 @@ class PlayerEventHandler(
                     when {
                         gone != null -> service.getString(R.string.rd_file_gone, gone.name)
                         location != null && location.toUri().scheme == "missing" -> service.getString(R.string.missing_location)
-                        else -> service.getString(R.string.invalid_location, location ?: "")
+                        else -> service.getString(R.string.invalid_location, LogSecrets.hide(location ?: ""))
                     },
                     Toast.LENGTH_SHORT,
                     true
@@ -228,13 +230,13 @@ class PlayerEventHandler(
 
     /** A meta of the media playing: MediaPlayer.getMedia() retains it, so it is released at once (it leaked) */
     private fun playingMeta(meta: Int): String? = player.mediaplayer.media?.let {
-        try { it.getMeta(meta, true) } finally { it.release() }
+        try { LogSecrets.nameOf(it.getMeta(meta, true), it.uri.toString()) } finally { it.release() }
     }
 
     fun refreshTrackMeta(mw: MediaWrapper) {
         // VLC Redesign: a video with a sound file of its own keeps its name (PlayerController.rdAudioSlave)
         if (player.rdAudioSlave && mw.type == MediaWrapper.TYPE_VIDEO) return
-        mw.updateMeta(player.mediaplayer)
+        mw.updateFrom(player.mediaplayer)
         service.onMediaListChanged()
         service.showNotification()
     }

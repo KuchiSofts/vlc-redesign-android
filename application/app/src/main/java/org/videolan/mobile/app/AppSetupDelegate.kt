@@ -111,6 +111,8 @@ class AppSetupDelegate : AppDelegate,
 
         //Initiate Kotlinx Dispatchers in a thread to prevent ANR
         backgroundInit()
+        // VLC Redesign: its keys leave the settings, which are backed up, with Remote Access turned off too
+        AppScope.launch(Dispatchers.IO) { if (isMainProcess()) Settings.getRemoteAccess(this@setupApplication) }
         if (settings.getBoolean(KEY_ENABLE_REMOTE_ACCESS, false))
             startRemoteAccess()
 

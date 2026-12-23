@@ -441,6 +441,7 @@ object OnlineSubtitles {
 
     /** the headers sent on to another host a redirection names: none of them is a key or an account */
     private val PLAIN_HEADERS = listOf("User-Agent", "X-User-Agent", "Referer", "Accept", "Accept-Language")
+    private fun plain(headers: Map<String, String>) = headers.filterKeys { k -> PLAIN_HEADERS.any { it.equals(k, ignoreCase = true) } }
 
     internal fun get(url: String, headers: Map<String, String>, maxBytes: Int = MAX_LIST_BYTES, timeoutMs: Int = 15_000): Response {
         var connection: HttpURLConnection? = null
@@ -466,7 +467,7 @@ object OnlineSubtitles {
                 connection.disconnect()
                 if (++redirects > 5 || next.protocol !in setOf("http", "https") || address.protocol == "https" && next.protocol == "http")
                     return Response(0, ByteArray(0), "redirect")
-                if (!next.host.equals(origin.host, ignoreCase = true)) sent = sent.filterKeys { k -> PLAIN_HEADERS.any { it.equals(k, ignoreCase = true) } }
+                if (!next.host.equals(origin.host, ignoreCase = true)) sent = plain(sent)
                 address = next
             }
             val conn = connection!!
@@ -490,6 +491,14 @@ object OnlineSubtitles {
         }
     }
 
+    /** a POST answered with another address: a GET of it, as Java does, but another host gets no key; null: it was not */
+    private fun sentOn(c: HttpURLConnection, status: Int, headers: Map<String, String>, maxBytes: Int, timeoutMs: Int): Response? {
+        if (status !in 301..303) return null
+        val next = URL(c.url, c.getHeaderField("Location") ?: return null)
+        if (next.protocol !in setOf("http", "https") || c.url.protocol == "https" && next.protocol == "http") return Response(0, ByteArray(0), "redirect")
+        return get(next.toString(), if (next.host.equals(c.url.host, ignoreCase = true)) headers else plain(headers), maxBytes, timeoutMs)
+    }
+
     private fun post(url: String, headers: Map<String, String>, json: String, timeoutMs: Int = 15_000): Response {
         var connection: HttpURLConnection? = null
         return try {
@@ -499,10 +508,12 @@ object OnlineSubtitles {
             connection.readTimeout = timeoutMs
             connection.requestMethod = "POST"
             connection.doOutput = true
+            connection.instanceFollowRedirects = false
             for ((k, v) in headers) connection.setRequestProperty(k, v)
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
+            sentOn(connection, status, headers, MAX_LIST_BYTES, timeoutMs)?.let { return it }
             val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
             Response(status, stream?.use { readLimited(it, MAX_LIST_BYTES) } ?: ByteArray(0), null)
         } catch (e: Exception) {
@@ -526,10 +537,12 @@ object OnlineSubtitles {
             connection.doOutput = true
             // (a length, even 0: Titlovi refuses a POST without one)
             connection.setFixedLengthStreamingMode(body.size)
+            connection.instanceFollowRedirects = false
             for ((k, v) in headers) connection.setRequestProperty(k, v)
             if (contentType != null) connection.setRequestProperty("Content-Type", contentType)
             connection.outputStream.use { it.write(body) }
             val status = connection.responseCode
+            sentOn(connection, status, headers, maxBytes, timeoutMs)?.let { return it }
             val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
             val data = stream?.use { readLimited(it, maxBytes) } ?: ByteArray(0)
             Response(status, data, null)

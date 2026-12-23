@@ -41,6 +41,7 @@ import org.videolan.medialibrary.EventTools
 import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.resources.util.getFromMl
 import org.videolan.tools.AppScope
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Settings
 import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PreviewVideoInputService
@@ -109,6 +110,8 @@ fun Context.launchChannelUpdate() = AppScope.launch {
 }
 
 suspend fun insertWatchNext(context: Context, mw: MediaWrapper) {
+    // (VLC Redesign: the row is read by the TV's home screen, another app: no address with a login or a token goes there)
+    if (LogSecrets.isIn(mw.uri.toString())) return
     val desc = ProgramDesc(0L, mw.id, mw.title, mw.description,
         mw.artUri(), mw.length.toInt(), mw.time.toInt(),
         mw.width, mw.height, BuildConfig.APP_ID, mw.uri.toString())
@@ -167,7 +170,7 @@ suspend fun setResumeProgram(context: Context, media: MediaWrapper) {
                     val watchNextProgramId = cursor.getLong(0)
                     if (it.getInt(2) == 0 || mw.time == 0L ||
                         (mw.time != 0L &&  mw.time.toDouble() / mw.length.toDouble() >= 0.95) ||
-                            mw.length < 20000) { //Row removed by user or progress null
+                            mw.length < 20000 || LogSecrets.isIn(mw.uri.toString())) { //Row removed by user or progress null
                         if (deleteWatchNext(context, watchNextProgramId) < 1) {
                             Log.e(TAG, "Delete program failed")
                             return
@@ -211,11 +214,10 @@ suspend fun cleanupWatchNextList(context: Context) {
                         Log.e(TAG, "Delete program failed")
                         continue
                     }
-                    val mw = context.getFromMl { getMedia(mediaId) }
-                    insertWatchNext(context, mw)
+                    context.getFromMl { getMedia(mediaId) }?.let { mw -> insertWatchNext(context, mw) }
                 } else if (contentId != null) {
                     var mw = context.getFromMl { getMedia(contentId.toUri()) }
-                    if (mw == null) {
+                    if (mw == null || LogSecrets.isIn(contentId)) {
                         if (deleteWatchNext(context, watchNextProgramId) < 1) {
                             Log.e(TAG, "Delete program failed")
                             continue
@@ -235,7 +237,6 @@ suspend fun cleanupWatchNextList(context: Context) {
                             mw = context.getFromMl { getMedia(contentId.toUri()) }
                             insertWatchNext(context, mw)
                         }
-                        cursor.close()
                     }
                 }
             }

@@ -64,6 +64,7 @@ import org.videolan.tools.PREF_SHOW_VIDEO_SETTINGS_DISCLAIMER
 import org.videolan.tools.PREF_TIPS_SHOWN
 import org.videolan.tools.PREF_WIDGETS_TIPS_SHOWN
 import org.videolan.tools.SCREEN_ORIENTATION
+import org.videolan.tools.LogSecrets
 import org.videolan.tools.Settings
 import org.videolan.tools.deleteSharedPreferences
 import org.videolan.tools.getContextWithLocale
@@ -83,6 +84,7 @@ import org.videolan.vlc.providers.medialibrary.VideosProvider
 import org.videolan.vlc.util.EqualizerExport
 import org.videolan.vlc.util.EqualizerUtil
 import org.videolan.vlc.util.FileUtils
+import org.videolan.vlc.util.OnlineSubtitles
 import org.videolan.vlc.util.VersionMigration
 import org.videolan.vlc.util.share
 import java.io.BufferedWriter
@@ -332,14 +334,18 @@ object PreferenceParser {
     /**
      * Get a string describing the preferences changed by the user in json format
      * @param context the context to be used to retrieve the preferences
+     * @param mailed VLC Redesign: for a feedback mail: without the logins and tokens in the values
      *
      * @return a string of all the changed preferences
      */
-    fun getChangedPrefsJson(context: Context):String  {
+    fun getChangedPrefsJson(context: Context, mailed: Boolean = false):String  {
         val settingsEntries = arrayListOf<SettingEntry>()
         Settings.getInstance(context).all.forEach { setting ->
-            if (setting.key !in Settings.getRestoreBlacklist())
-                setting.value?.let {
+            // (VLC Redesign: an old export may bring the account of OpenSubtitles.com in, none takes it out)
+            if (setting.key !in Settings.getRestoreBlacklist() && setting.key !in setOf(OnlineSubtitles.KEY_OSCOM_KEY, OnlineSubtitles.KEY_OSCOM_USER, OnlineSubtitles.KEY_OSCOM_PASSWORD))
+                setting.value?.let { value ->
+                    val text = if (setting.key == KEY_CUSTOM_LIBVLC_OPTIONS && value is String) LogSecrets.withoutPasswords(value) else value
+                    val it = if (text !is String) text else if (mailed) LogSecrets.hide(text) else LogSecrets.withoutLogin(text)
                     settingsEntries.add(SettingEntry(setting.key, it, SettingType.getFromAny(it)))
                 }
         }
@@ -501,7 +507,8 @@ object PreferenceParser {
             val restoringPrefs = activity.getSharedPreferences(restorePrefsName, Context.MODE_PRIVATE)
 
             restoringPrefs.edit {
-                savedSettings.settings.forEach { settingEntry ->
+                // (VLC Redesign: a file made to be given away sets no code, key or signed-in browser)
+                savedSettings.settings.filter { it.key !in Settings.getRestoreBlacklist() }.forEach { settingEntry ->
                     when (settingEntry.type) {
                         SettingType.BOOLEAN -> putBoolean(settingEntry.key, settingEntry.value as Boolean)
                         SettingType.INT -> putInt(settingEntry.key, (settingEntry.value as Double).toInt())

@@ -96,6 +96,25 @@ object Settings : SingletonHolder<SharedPreferences, Context>({ init(it.applicat
         audioControlsChangeListener = null
     }
 
+    private var remoteAccess: SharedPreferences? = null
+
+    /**
+     * VLC Redesign: the keys of Remote Access and the sessions of the browsers let in: in a file of their own, which no
+     * backup takes (xml/data_extraction_rules.xml). Those an earlier version kept with the settings move there once.
+     */
+    @Synchronized
+    fun getRemoteAccess(context: Context): SharedPreferences = remoteAccess ?: run {
+        val own = context.applicationContext.getSharedPreferences("rd_remote_access", Context.MODE_PRIVATE)
+        val settings = getInstance(context)
+        val moved = arrayOf(KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME, KEY_VALID_SESSIONS)
+            .filter { settings.contains(it) }
+        if (moved.isNotEmpty()) {
+            val written = own.edit().apply { moved.forEach { if (!own.contains(it)) putString(it, settings.getString(it, null)) } }.commit()
+            if (written) settings.edit().apply { moved.forEach { remove(it) } }.apply()
+        }
+        own.also { remoteAccess = it }
+    }
+
     /**
      * Get the list of keys to blacklist for the backup/restore process
      *
@@ -104,12 +123,14 @@ object Settings : SingletonHolder<SharedPreferences, Context>({ init(it.applicat
         //last playlist
         KEY_CURRENT_AUDIO, KEY_CURRENT_MEDIA, KEY_CURRENT_MEDIA_RESUME, KEY_AUDIO_LAST_PLAYLIST,
         KEY_MEDIA_LAST_PLAYLIST, KEY_MEDIA_LAST_PLAYLIST_RESUME, KEY_CURRENT_AUDIO_RESUME_THUMB,
+        KEY_CURRENT_AUDIO_RESUME_TITLE, KEY_CURRENT_AUDIO_RESUME_ARTIST,
         POSITION_IN_MEDIA_LIST, POSITION_IN_AUDIO_LIST, POSITION_IN_SONG, POSITION_IN_MEDIA,
         //Remote access
-        KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME,
+        KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME, KEY_VALID_SESSIONS,
         //Others
-        KEY_NAVIGATOR_SCREEN_UNSTABLE, KEY_FRAGMENT_ID, KEY_DEBLOCKING, KEY_LAST_SESSION_CRASHED, KEY_METERED_CONNECTION, KEY_MEDIALIBRARY_SCAN
-
+        KEY_NAVIGATOR_SCREEN_UNSTABLE, KEY_FRAGMENT_ID, KEY_DEBLOCKING, KEY_LAST_SESSION_CRASHED, KEY_METERED_CONNECTION, KEY_MEDIALIBRARY_SCAN,
+        // VLC Redesign: this file is also attached to a feedback mail: no sign-in, no code, no address with a login
+        KEY_OPEN_SUBTITLES_USER, KEY_SAFE_MODE, KEY_SAFE_MODE_PIN, VIDEO_RESUME_URI, VIDEO_RESUME_TIME
     )
 
     val showTvUi : Boolean
@@ -193,6 +214,7 @@ const val KEY_REMOTE_ACCESS_ML_CONTENT = "remote_access_medialibrary_content"
 const val REMOTE_ACCESS_FILE_BROWSER_CONTENT = "remote_access_file_browser_content"
 const val REMOTE_ACCESS_NETWORK_BROWSER_CONTENT = "remote_access_network_browser_content"
 const val REMOTE_ACCESS_HISTORY_CONTENT = "remote_access_history_content"
+const val KEY_VALID_SESSIONS = "valid_sessions"
 const val REMOTE_ACCESS_PLAYBACK_CONTROL = "remote_access_playback_control"
 const val REMOTE_ACCESS_LOGS = "remote_access_logs"
 const val KEYSTORE_PASSWORD = "keystore_encrypted_password"

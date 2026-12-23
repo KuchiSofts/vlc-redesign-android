@@ -122,7 +122,7 @@ class DebugLogService : Service(), Logcat.Callback, Runnable {
                         cb.onStarted(logList)
                     }
                     MSG_ONLOG -> cb.onLog(str)
-                    MSG_SAVED -> cb.onSaved(str != null, str)
+                    MSG_SAVED -> cb.onSaved(str != null, str.orEmpty())
                 }
             } catch (e: RemoteException) {
             }
