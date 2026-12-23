@@ -88,10 +88,13 @@ class LogSecretsTest {
             "\u2014smb-pwd=my hide", "--smb-pw=hide", "--smb-user=bob --smb-pwd=hide", "--srtp-key=hide", "--srtp-salt hide", "--ts-csa-ck=hide",
             "--sout=#std{access=http{user=bob,pwd=hide},mux=ts}", "--sout=#x{pwd = my hide}", "--sout=#x{pwd={a,hide},b=c}", "--sout=#x{pwd=\"a\\\"hide,z\",b=c}", "--sout=#x{pwd=a\"b,hide\",b=c}", "--sout=#rtp{key=hide,salt=hide}",
             "--input-slave=http://h/get.php?username=bob&password=hide", "--sout=#std{access=shout,mux=ogg,dst=source:hide@localhost:8005/s}", "--sub-file=http://bob:my hide@host/a.srt",
-            "--http-proxy=http://bob:p#hide@host", "--http-proxy=http://bob:p/hide@host", "--http-proxy=http://hide@host"))
+            "--http-proxy=http://bob:p#hide@host", "--http-proxy=http://bob:p/hide@host", "--http-proxy=http://hide@host",
+            "--input-slave=http://h/get.php?username=bob&pass=hide", "--input-slave=http://h/a.ts?sig=hide", "--input-slave=http://h/live/bob/hide/1.ts", "--http-pass=hide", "--http-passw=hide",
+            "--smb-pwd\n\nhide", "--smb-pwd\n--ftp-pwd\nhide", "--smb-pwd=\nhide", "--smb-user=bob --smb-pwd\nhide",
+            "--sout=#std{access=shout,dst=//source:hide@h:8000/m}", "--sout=#std{dst=bob@x.com:hide@h/m}", "--sout=#std{dst=:hide@h/m}", "--sout-standard-dst source:hide@h/m"))
             for (end in listOf("\n", "\r\n"))
                 assertEquals(option, "--no-spu\n--loop", LogSecrets.withoutPasswords("--no-spu$end$option$end--loop"))
-        for (options in listOf("--key-play=Space --no-video-title-show", "--sub-filter=x\n\n--foo=\"y\"", "--http-referrer=https://www.youtube.com/@name", "--smb-user=bob\n-vv",
+        for (options in listOf("--key-play=Space --no-video-title-show", "--sub-filter=x\n\n--foo=\"y\"", "--http-referrer=https://www.youtube.com/@name", "--smb-user=bob\n-vv", "--input-slave=udp://@239.0.0.1:1234", "--sout-chromecast-audio-passthrough",
             "--sout=#duplicate{dst=std{access=http,dst=http://h/a},dst=std{access=file,dst=/sdcard/a@b.ts}}")) assertEquals(options, LogSecrets.withoutPasswords(options))
     }
 
@@ -99,6 +102,10 @@ class LogSecretsTest {
     fun theOptionsOfAChainAreHiddenInTheLog() {
         assertEquals("set config option: sout-http-pwd to *", LogSecrets.hide("set config option: sout-http-pwd to my hide"))
         assertEquals("set config option: sout-rtp-key to *", LogSecrets.hide("set config option: sout-rtp-key to hide"))
+        assertEquals("set config option: sout-standard-access to http{user=bob,pwd*", LogSecrets.hide("set config option: sout-standard-access to http{user=bob,pwd=my hide}"))
+        assertEquals("set config option: sout-duplicate-dst to rtp{dst=1.2.3.4,key*", LogSecrets.hide("set config option: sout-duplicate-dst to rtp{dst=1.2.3.4,key=hide,salt=hide}"))
+        assertEquals(" * adding `rtp{key*", LogSecrets.hide(" * adding `rtp{key=hide,salt=hide}'"))
+        assertEquals("set config option: sout-duplicate-dst to std{access=file,mux=ts}", LogSecrets.hide("set config option: sout-duplicate-dst to std{access=file,mux=ts}"))
         assertEquals("set config option: sout-http-mux to ts", LogSecrets.hide("set config option: sout-http-mux to ts"))
     }
 

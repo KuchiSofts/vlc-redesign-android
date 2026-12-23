@@ -13,10 +13,12 @@ object LogSecrets {
     private const val END = "\\s\"'<>`"
     // where an address begins: libvlc prints it without its scheme too (location='host/.., path `host/..)
     private const val HOST = "://|location='|path `"
-    private const val SECRET = "(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key)[\\w-]*|(?<![a-zA-Z0-9])(?:pw|key|salt|ck)"
+    private const val SECRET = "(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key)[\\w-]*|(?<![a-zA-Z0-9])(?:pw|passw?|key|salt|ck)"
     private val rules = listOf(
         // (libVLC on an option of a chain: set config option: sout-http-pwd to ...)
         Regex("(?i)(set config option: [\\w-]*(?:$SECRET) to ).*") to "$1*",
+        // (and a chain in its value, and as the duplicate output prints it: * adding `rtp{key=...}')
+        Regex("(?i)((?:set config option: [\\w-]* to | \\* adding `).*?[\\{,]\\s*(?:$SECRET))\\s*[=\\{].*") to "$1*",
         // Authorization: ..., X-Emby-Token: ..., "AccessToken":"...", ftp-pwd=... (not BadTokenException: ...)
         Regex("(?i)(authorization|cookie|password|passwd|passphrase|pwd|token|secret|api[_-]?key)(?!\\w*(?:exception|error)\\b)([\\w-]*[\"']?\\s*:).*") to "$1$2*",
         Regex("(?i)(password|passwd|passphrase|pwd|token|secret|api[_-]?key)([\\w-]*\\s*=\\s*)(\"[^\"]*\"|'[^']*'|[^&,;$END]+)") to "$1$2*",
@@ -73,9 +75,9 @@ object LogSecrets {
     private val login = Regex("(://|:\\\\/\\\\/)[^/?#\\\\\"\\s]*@")
     // a password in libVLC's options: a name with "=" or "{" after it, or with its value after a space or on the next line
     private val passwordOption = Regex("(?i)(?:$SECRET)\\s*[=\\{]|(?:^|\\s)[-:\u2013\u2014][\\w:\u2013\u2014-]*(?:$SECRET)\\s")
-    private val passwordNext = Regex("(?i)^\\s*[\\w:\u2013\u2014-]*(?:$SECRET)\\s*$")
-    // http://user@host, dst=user:password@host
-    private val loginOption = Regex("://[^/]*@|(?:://|[=,\\{]\\s*)[^/:,=@]+:(?!//)[^@]*@")
+    private val passwordNext = Regex("(?i)(?:^|\\s)[\\w:\u2013\u2014-]*(?:$SECRET)\\s*=?\\s*$")
+    // http://user@host, dst=user:password@host, http://host/a?token=..., http://host/live/user/password/1
+    private val loginOption = Regex("(?i)://[^/]+@|(?:://|(?:^|[\\s=,\\{])(?://)?)[^/:,=]*:(?!//)[^@]*@|://\\S*\\?\\S*=|/(?:live|movie|series|timeshift|hlsr?|play)/[^/]+/[^/]+/")
 
     /** A setting that names an address (a pinned folder), without the login in it. */
     fun withoutLogin(text: String) = text.replace(login, "$1")
@@ -84,9 +86,10 @@ object LogSecrets {
     fun withoutPasswords(options: String): String {
         var next = false
         return options.split(Regex("\\r?\\n")).filter {
-            val drop = next || passwordOption.containsMatchIn(it) || loginOption.containsMatchIn(it)
-            next = !next && passwordNext.containsMatchIn(it)
-            !drop && !next
+            val named = passwordNext.containsMatchIn(it)
+            val drop = next || named || passwordOption.containsMatchIn(it) || loginOption.containsMatchIn(it)
+            next = named || next && it.isBlank()
+            !drop
         }.joinToString("\n")
     }
 
