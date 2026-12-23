@@ -39,4 +39,18 @@ class M3uGuideTest {
                 + "https://live.example/a.ts\n"))
         assertEquals("https://a.example/?s=1000000&e=1003600&t=1007200&n=1007200&d=3600&o=7200&b=1000000", M3u.catchupUrl(list.channels[0], 1000000, 3600, 1007200))
     }
+
+    @Test
+    fun catchupTypeIsReadAsCatchup() {
+        fun url(header: String, attrs: String) = M3u.catchupUrl(M3u.parse("#EXTM3U$header\n#EXTINF:-1 $attrs catchup-days=\"1\",A\nhttps://live.example/a.ts\n").channels[0], 1000000, 3600, 1007200)
+        val appended = "https://live.example/a.ts?utc=1000000"
+        val source = "catchup-source=\"?utc={utc}\""
+        assertEquals(appended, url("", "catchup-type=\"append\" $source"))
+        assertEquals(appended, url(" catchup-type=\"append\"", source))
+        // (the channel's own before the header's)
+        assertEquals(appended, url(" catchup=\"default\"", "catchup-type=\"append\" $source"))
+        // a whole address is none to append
+        assertEquals("https://b.example/3600", url("", "catchup-type=\"append\" catchup-source=\"https://b.example/{duration}\""))
+        assertEquals("RTSP://b.example/3600", url("", "catchup-type=\"append\" catchup-source=\"RTSP://b.example/{duration}\""))
+    }
 }
