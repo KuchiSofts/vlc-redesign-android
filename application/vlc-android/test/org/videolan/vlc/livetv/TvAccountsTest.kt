@@ -327,6 +327,15 @@ class TvAccountsTest {
     }
 
     @Test
+    fun tokenOnlyForItsOwnLogin() {
+        val a = TvAccount(address = "http://jf:8096", username = "ann", password = "p", token = "t")
+        assertTrue(a.sameLogin(TvAccount(address = "http://jf:8096", username = "ann", password = "p")))
+        assertFalse(a.sameLogin(TvAccount(address = "http://other:8096", username = "ann", password = "p")))
+        assertFalse(a.sameLogin(TvAccount(address = "http://jf:8096", username = "bob", password = "p")))
+        assertFalse(a.sameLogin(TvAccount(address = "http://jf:8096", username = "ann", password = "p", pin = "1")))
+    }
+
+    @Test
     fun failuresTold() {
         routes = listOf("/discover.json" to { _ -> TvAnswer(0, "", "ConnectException") })
         assertEquals(TvCheckState.NO_ANSWER, TvAccounts.check("hdhomerun", TvAccount(address = "http://x")).state)

@@ -375,8 +375,9 @@ object LiveTv {
                         if (config.key.isEmpty()) config.key = old.key
                         if (config.code.isEmpty()) config.code = old.code
                         // a sign-in of another account, or another server: its token let go
-                        if (config.server != old.server || config.username != old.username || config.password != old.password || config.key != old.key) {
-                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
+                        // (but not the one its own sign-in just gave it)
+                        if (!config.account().sameLogin(old.account())) {
+                            if (config.token == old.token) { config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token") }
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
@@ -1180,15 +1181,17 @@ object LiveTv {
                 if (a.key.isEmpty()) a.key = kept.key
                 if (a.code.isEmpty()) a.code = kept.code
             }
+            // (an account being edited, its server or login another one than the one kept: the token is for the form)
+            val forKept = kept != null && a.sameLogin(kept.account())
             val r = try { TvAccounts.check(config.accountType, a, progress, cancel) } catch (e: Throwable) {
                 Log.w(TAG, "a sign-in failed: ${e.javaClass.simpleName}")
                 TvCheck(TvCheckState.NO_ANSWER)
             }
             synchronized(lock) {
                 states[id]?.let { it.checking = false; it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED }
-                if (r.token.isNotEmpty()) sources.firstOrNull { it.id == id }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
+                if (forKept && r.token.isNotEmpty()) sources.firstOrNull { it.id == id && it.account().sameLogin(kept!!.account()) }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
             }
-            if (id.isNotEmpty() && r.token.isNotEmpty()) post { saveConfig() }
+            if (forKept && r.token.isNotEmpty()) post { saveConfig() }
             publish()
             done(r)
         }.start()

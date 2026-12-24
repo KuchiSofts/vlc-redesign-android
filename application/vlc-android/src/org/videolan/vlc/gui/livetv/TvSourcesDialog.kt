@@ -91,6 +91,8 @@ class TvSourcesDialog : DialogFragment() {
     private val aFields = HashMap<String, String>()
     private var aCheck: TvCheck? = null
     private var aChecking = false
+    /** the account as it was typed when it was checked: the answer is this one's, whatever the form holds by then */
+    private var aChecked: SourceConfig? = null
     // the servers found on the network (null: not looked for yet)
     private var found: List<TvFound>? = null
     private var looking = false
@@ -619,6 +621,7 @@ class TvSourcesDialog : DialogFragment() {
         if (address.isNotEmpty()) aFields["address"] = address
         if (name.isNotEmpty()) aFields["name"] = name
         aCheck = null
+        aChecked = null
         aChecking = false
         editing = ""
         error = ""
@@ -636,6 +639,7 @@ class TvSourcesDialog : DialogFragment() {
         aFields["url"] = s.url
         aFields["guide"] = s.guideUrl
         aCheck = null
+        aChecked = null
         aChecking = false
         editing = id
         error = ""
@@ -712,15 +716,17 @@ class TvSourcesDialog : DialogFragment() {
             aChecking = true
             aCheck = null
             build()
-            LiveTv.checkAccount(accountConfig(), { p -> view?.post { aCheck = p; if (page == "account") build() } }, closing) { r ->
-                view?.post { aChecking = false; aCheck = r; if (page == "account") build() }
+            val asked = accountConfig()
+            aChecked = asked
+            LiveTv.checkAccount(asked, { p -> view?.post { if (aChecked === asked) { aCheck = p; if (page == "account") build() } } }, closing) { r ->
+                view?.post { if (aChecked === asked) { aChecking = false; aCheck = r; if (page == "account") build() } }
             }
         }.usable(!aChecking), wrap().apply { marginStart = ctx.tvPx(8f) })
         footer.addView(ctx.tvButton(getString(if (editing.isNotEmpty()) R.string.rd_tv_save else R.string.rd_tv_add_source), accent = true) {
             if (missing()) { error = getString(R.string.rd_tv_fill_fields); build(); return@tvButton }
             val s = accountConfig()
-            // a token the check took is kept with it
-            aCheck?.takeIf { it.token.isNotEmpty() }?.let { s.token = it.token; s.userId = it.userId; s.tokenUntil = it.tokenUntil }
+            // a token the check took is kept with it (not when the login was changed since)
+            aCheck?.takeIf { it.token.isNotEmpty() && aChecked?.account()?.sameLogin(s.account()) == true }?.let { s.token = it.token; s.userId = it.userId; s.tokenUntil = it.tokenUntil }
             LiveTv.saveSource(s)
             editing = ""
             page = "accounts"
