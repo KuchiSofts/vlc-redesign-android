@@ -25,7 +25,6 @@ package org.videolan.vlc.util
 
 import android.Manifest
 import android.annotation.TargetApi
-import android.app.Activity
 import android.app.AppOpsManager
 import android.app.Dialog
 import android.content.Context
@@ -56,6 +55,15 @@ import org.videolan.vlc.R
 import org.videolan.vlc.VlcMigrationHelper
 import org.videolan.vlc.gui.helpers.hf.StoragePermissionsDelegate.Companion.askStoragePermission
 import org.videolan.vlc.gui.helpers.hf.WriteExternalDelegate
+
+/** closed with its activity: a permission's dialog left behind counts as showing, and no other one is shown until the app restarts */
+fun Dialog.closedWith(activity: FragmentActivity) = apply {
+    activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) {
+            dismiss()
+        }
+    })
+}
 
 object Permissions {
 
@@ -315,7 +323,7 @@ object Permissions {
             dialogBuilder.setNegativeButton(activity.getString(R.string.exit_app)) { _, _ -> activity.finish() }
                     .setCancelable(false)
         }
-        return dialogBuilder.show()
+        return dialogBuilder.show().closedWith(activity)
     }
 
     private fun createDialogCompat(activity: FragmentActivity, exit: Boolean): Dialog {
@@ -332,13 +340,7 @@ object Permissions {
             dialogBuilder.setNegativeButton(activity.getString(R.string.exit_app)) { _, _ -> activity.finish() }
                     .setCancelable(false)
         }
-        return dialogBuilder.show().apply {
-            activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
-                override fun onDestroy(owner: LifecycleOwner) {
-                    dismiss()
-                }
-            })
-        }
+        return dialogBuilder.show().closedWith(activity)
     }
 
     fun showAppSettingsPage(activity: FragmentActivity) {
@@ -354,7 +356,7 @@ object Permissions {
 
     }
 
-    private fun createSettingsDialogCompat(activity: Activity, mode: Int): Dialog {
+    private fun createSettingsDialogCompat(activity: FragmentActivity, mode: Int): Dialog {
         var titleId = 0
         var textId = 0
         var action = android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS
@@ -394,7 +396,7 @@ object Permissions {
 
                     settings.edit { putBoolean("user_declined_settings_access", true) }
                 }
-        return dialogBuilder.show()
+        return dialogBuilder.show().closedWith(activity)
     }
 
     private fun FragmentActivity.requestStoragePermission(write: Boolean = false, callback: Runnable? = null) {
