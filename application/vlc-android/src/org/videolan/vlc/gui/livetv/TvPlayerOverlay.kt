@@ -3,8 +3,9 @@
  * every switch (its number, its name, what is on with its progress and the time left, what is next), the
  * guide of the channel browsed in it (Left, Right, its arrows, a swipe across it), the channel number typed,
  * the channels up and down (a swipe across the video, D-pad Up / Down and the remote's channel keys), the
- * previous one. The TV app's information bar: the whole width at the bottom, right on the player's controls when
- * they show, three columns (the channel; the programme; the time, the marks and the keys); the dark theme always.
+ * previous one, the list of the channels (the banner's list button, the remote's blue key). The banner is the TV
+ * app's information bar: the whole width at the bottom, right on the player's controls when they show, three
+ * columns (the channel; the programme; the time, the marks and the keys); the dark theme always.
  *
  * It is laid over the video player by an activity lifecycle callback and gets the keys and the touches before
  * the player (a wrapper of its window's callback): the player itself is left as it is.
@@ -38,10 +39,17 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -153,6 +161,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
     private val bMarks = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val bPrev = ctx.tvIconButton(R.drawable.rd_ic_arrow_left, ctx.getString(R.string.rd_tv_programme_before), Dark.A2) { browse(-1) }
     private val bNext = ctx.tvIconButton(R.drawable.rd_ic_arrow_right, ctx.getString(R.string.rd_tv_programme_after), Dark.A2) { browse(1) }
+    private val bList = ctx.tvIconButton(R.drawable.rd_ic_list, ctx.getString(R.string.rd_tv_channels), Dark.A2) { openList() }
     private val bAction = ctx.tvButton("", accent = true) { action() }
     private val bKeyBrowse = ctx.tvText("", 12f, Dark.A3)
     private val bKeyZap = ctx.tvText("▲ ▼  " + ctx.getString(R.string.rd_tv_channels), 12f, Dark.A3)
@@ -207,8 +216,14 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
                 launch { LiveTv.messages.collect { m -> if (m != null && SystemClock.elapsedRealtime() - m.first < 3000 && active()) message(m.second) } }
                 // the progress live, what is on when it changes
                 launch { while (true) { delay(1000); if (bannerShown) { if (activity.isShowingDialog || panelFocused()) showBanner(false) else { place(); bindTimes() } } } }
+                // the list of the channels: the one playing marked, what is on; closed when another media took the player
+                launch { TvPlayback.current.collect { listAdapter.tick() } }
+                launch { while (true) { delay(30_000); if (listShown) listAdapter.tick() } }
+                launch { while (true) { delay(1000); if (listShown && PlaybackService.instance?.currentMediaLocation?.let { TvPlayback.isTvUrl(it) } == false) closeList() } }
             }
         })
+        activity.onBackPressedDispatcher.addCallback(activity, listBack)
+        activity.addOnPictureInPictureModeChangedListener { if (it.isInPictureInPictureMode) closeList() }
         PlaybackService.instance?.addCallback(serviceCallback)
         if (active()) onSwitch()
     }
@@ -365,7 +380,8 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         val logo = ctx.tvPx(if (narrow) 44f else 64f)
         val number = if (bNumber.text.isEmpty()) 0 else bNumber.paint.measureText(bNumber.text.toString()).toInt() + ctx.tvPx(8f)
         val star = if (bFav.visibility == View.VISIBLE) ctx.tvPx(22f) else 0
-        val around = bHead.paddingLeft + bHead.paddingRight + logo + ctx.tvPx(12f) + number + star
+        val listButton = if (narrow && !keys) ctx.tvPx(48f) else 0
+        val around = bHead.paddingLeft + bHead.paddingRight + logo + ctx.tvPx(12f) + number + star + listButton
         val name = bName.paint.measureText(bName.text.toString()).toInt() + ctx.tvPx(2f)
         val headW = if (narrow) ViewGroup.LayoutParams.MATCH_PARENT else (around + name).coerceIn(ctx.tvPx(260f), maxOf(ctx.tvPx(260f), w / 3))
         val cut = androidx.core.view.ViewCompat.getRootWindowInsets(root)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
@@ -408,6 +424,11 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             it.bottomMargin = ctx.tvPx(if (on) 0f else 8f)
             bMarks.layoutParams = it
         }
+        // the list of the channels: beside the channel's name when stacked (the row of the arrows is full on a phone)
+        if (keys) return
+        (bList.parent as? ViewGroup)?.removeView(bList)
+        if (on) bHead.addView(bList, LinearLayout.LayoutParams(ctx.tvPx(40f), ctx.tvPx(40f)).apply { marginStart = ctx.tvPx(8f) })
+        else bMarks.addView(bList, bMarks.indexOfChild(bAction), LinearLayout.LayoutParams(ctx.tvPx(36f), ctx.tvPx(36f)).apply { marginStart = ctx.tvPx(4f) })
     }
 
     private fun navigationInset(): Int {
@@ -417,6 +438,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
 
     private fun showBanner(on: Boolean) {
         handler.removeCallbacks(hideBanner)
+        if (on && listShown) return
         if (on) {
             place()
             if (!bannerShown) {
@@ -610,8 +632,115 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
     }
 
     private fun message(text: String) {
+        closeList()
         bTitle.text = text
         if (!bannerShown) showBanner(true)
+    }
+
+    /* ---- the list of the channels ---- */
+
+    private val listAdapter = TvChannelAdapter(ctx, onPlay = { c ->
+        // (the one playing: nothing to change; its archive goes back to live)
+        if (c.key == TvPlayback.current.value && TvPlayback.catchup == null) closeList() else TvPlayback.play(ctx, c.key, listed)
+    }, onMenu = { _, _ -> })
+    private var listed: List<String> = emptyList()
+    private val listView by lazy(LazyThreadSafetyMode.NONE) {
+        RecyclerView(ctx).apply {
+            layoutManager = LinearLayoutManager(ctx)
+            adapter = listAdapter
+            itemAnimator = null
+            clipToPadding = false
+        }
+    }
+    private val listPanel by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ColorDrawable(Dark.CARD)
+            // (a touch beside its rows is not the video's)
+            isClickable = true
+            isFocusable = false
+            ViewCompat.setAccessibilityPaneTitle(this, ctx.getString(R.string.rd_tv_channels))
+            addView(ctx.tvText(ctx.getString(R.string.rd_tv_channels), 16f, Dark.FG1).apply {
+                typeface = semibold
+                setPadding(ctx.tvPx(18f), ctx.tvPx(14f), ctx.tvPx(18f), ctx.tvPx(10f))
+            })
+            addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+    /** the panel at the start of the screen; a touch on the rest closes it */
+    private var listBox: FrameLayout? = null
+    private val listShown get() = listBox?.isVisible == true
+    private val listBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeList()
+    }
+
+    private fun openList() {
+        if (activity.isLocked || activity.isInPictureInPictureMode) return
+        val box = listBox ?: FrameLayout(ctx).apply {
+            visibility = View.GONE
+            contentDescription = ctx.getString(R.string.close)
+            setOnClickListener { closeList() }
+            isFocusable = false
+            addView(listPanel, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+            // (under the number typed)
+            root.addView(this, root.indexOfChild(numberBox), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            root.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ -> if (listShown && r - l != oldR - oldL) root.post { placeList() } }
+            listBox = this
+        }
+        val channels = TvPlayback.zapList(ctx)
+        listed = channels.map { it.key }
+        showBanner(false)
+        activity.overlayDelegate.hideOverlay(true)
+        placeList()
+        listAdapter.submit(channels)
+        // the channel playing, two before it still in sight
+        (listView.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(maxOf(0, listed.indexOf(TvPlayback.current.value)), ctx.tvPx(116f))
+        box.visibility = View.VISIBLE
+        listBack.isEnabled = true
+        listView.doOnNextLayout { it.post { focusList() } }
+    }
+
+    private fun closeList() {
+        listBox?.visibility = View.GONE
+        listBack.isEnabled = false
+    }
+
+    /** as wide as a phone at most, some of the video left beside it to touch; clear of the bars and the cutout */
+    private fun placeList() {
+        val insets = ViewCompat.getRootWindowInsets(root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val left = if (rtl) 0 else insets?.left ?: 0
+        val right = if (rtl) insets?.right ?: 0 else 0
+        val lp = listPanel.layoutParams
+        lp.width = minOf(root.width - ctx.tvPx(56f), ctx.tvPx(360f) + left + right)
+        listPanel.layoutParams = lp
+        listPanel.setPadding(left, insets?.top ?: 0, right, 0)
+        listView.setPadding(0, 0, 0, insets?.bottom ?: 0)
+    }
+
+    /** the remote on the channel playing, or on the first in sight */
+    private fun focusList() {
+        if (!listShown) return
+        (listView.layoutManager?.findViewByPosition(listed.indexOf(TvPlayback.current.value)) ?: listView.getChildAt(0))?.requestFocus()
+    }
+
+    /** The remote in the list: true when the key is its own (the player's would show its controls or its options). */
+    private fun onListKey(code: Int, down: Boolean): Boolean {
+        val row = listView.focusedChild
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (down) {
+                val direction = if (code == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                if (row == null) focusList() else listView.focusSearch(row, direction)?.takeIf { it.parent === listView }?.requestFocus(direction)
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {}
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                // (a number typed, or the row with the focus, takes it)
+                if (typed.isNotEmpty() || row != null) return false
+                if (down) focusList()
+            }
+            else -> return false
+        }
+        return true
     }
 
     /* ---- the number typed ---- */
@@ -668,9 +797,11 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
     }
 
     private fun onKey(event: KeyEvent): Boolean {
-        if (!active()) return false
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
+        // (before the rest: a channel just chosen is not the one playing yet)
+        if (listShown && !activity.isShowingDialog && onListKey(code, down)) return true
+        if (!active()) return false
         val digit = when (code) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> code - KeyEvent.KEYCODE_0
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> code - KeyEvent.KEYCODE_NUMPAD_0
@@ -684,11 +815,12 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { if (down) zap(event, -1); return true }
             KeyEvent.KEYCODE_LAST_CHANNEL -> { if (down) TvPlayback.previousChannel(ctx); return true }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE -> { if (down) { if (bannerShown) showBanner(false) else { bind(); showBanner(true) } }; return true }
+            KeyEvent.KEYCODE_PROG_BLUE -> { if (down && event.repeatCount == 0) { if (listShown) closeList() else openList() }; return true }
             KeyEvent.KEYCODE_DEL -> return down && backspace()
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
                 if (typed.isNotEmpty()) { if (down) commit(); return true }
                 // the banner too, with the player's controls
-                if (down && !bannerShown) { bind(); showBanner(true) }
+                if (down && !bannerShown && !listShown) { bind(); showBanner(true) }
                 return false
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -729,8 +861,13 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
     }
 
     private fun onTouch(ev: MotionEvent, pass: (MotionEvent) -> Boolean): Boolean {
-        if (!active() || TvPlayback.catchup != null || activity.isLocked || ev.pointerCount > 1) {
+        if (listShown || !active() || TvPlayback.catchup != null || activity.isLocked || ev.pointerCount > 1) {
             if (tracking) flush(pass)
+            // the archive: a swipe seeks, as the player's; a tap shows the banner there too (its list, Back to live)
+            if (!listShown && TvPlayback.catchup != null && active() && !activity.isLocked) when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { tracking = !inBanner(ev); downX = ev.rawX; downY = ev.rawY }
+                MotionEvent.ACTION_UP -> if (tracking && abs(ev.rawX - downX) < slop && abs(ev.rawY - downY) < slop) bannerWithControls()
+            }
             return pass(ev)
         }
         when (ev.actionMasked) {
@@ -774,7 +911,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
                 val wasTap = axis == 0
                 flush(pass)
                 val r = pass(ev)
-                if (wasTap && settings.getString(KEY_IPTV_BANNER, "0") != "3") handler.postDelayed({ if (active()) { if (activity.isShowing) { bind(); showBanner(true) } else showBanner(false) } }, 400)
+                if (wasTap) bannerWithControls()
                 return r
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -785,6 +922,12 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             }
         }
         return pass(ev)
+    }
+
+    /** a tap: the banner shows and hides with the player's controls */
+    private fun bannerWithControls() {
+        if (settings.getString(KEY_IPTV_BANNER, "0") == "3") return
+        handler.postDelayed({ if (active()) { if (activity.isShowing) { bind(); showBanner(true) } else showBanner(false) } }, 400)
     }
 
     private fun flush(pass: (MotionEvent) -> Boolean) {

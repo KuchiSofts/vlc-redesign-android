@@ -167,6 +167,8 @@ internal class TvChannelAdapter(
             val now = c.now(t)
             val current = TvPlayback.current.value == c.key
             row.isActivated = current
+            // (said by TalkBack)
+            row.isSelected = current
             name.setTextColor(if (current) ctx.tvAccent else ctx.tvColor(R.color.rd_fg_a1))
             nowTitle.text = when {
                 now != null -> TvTexts.time(ctx, now.start) + "  " + TvTexts.own(now.title)

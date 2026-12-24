@@ -105,19 +105,17 @@ object TvPlayback {
 
     fun backToLive(context: Context) = play(context, current.value)
 
-    /** The channels up (+1) and down (-1) through the list the channel was chosen in, all of them when it is not in it. */
+    /** The list the channel was chosen in, all of them when it is not in it. */
+    fun zapList(context: Context): List<TvChannel> =
+        LiveTv.state.value.zapList(current.value, zapKeys, Settings.getInstance(context).getBoolean(KEY_IPTV_ADULT, false))
+
+    /** The channels up (+1) and down (-1) through [zapList]. */
     fun zap(context: Context, step: Int) {
-        val key = current.value
-        val adult = Settings.getInstance(context).getBoolean(KEY_IPTV_ADULT, false)
-        // (a channel among the channels, a station among the stations)
-        val radio = channel(key)?.channel?.radio == true
-        val all = LiveTv.state.value.channels.filter { it.channel.radio == radio }
-        var keys = zapKeys.filter { LiveTv.state.value.byKey.containsKey(it) }
-        if (!keys.contains(key)) keys = all.filter { adult || !it.channel.adult }.map { it.key }
-        if (keys.isEmpty()) return
-        val i = keys.indexOf(key)
-        val next = if (i < 0) 0 else (i + step + keys.size) % keys.size
-        play(context, keys[next])
+        val list = zapList(context)
+        if (list.isEmpty()) return
+        val i = list.indexOfFirst { it.key == current.value }
+        val next = if (i < 0) 0 else (i + step + list.size) % list.size
+        play(context, list[next].key)
     }
 
     fun previousChannel(context: Context) {

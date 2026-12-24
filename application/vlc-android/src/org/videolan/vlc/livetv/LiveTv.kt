@@ -62,6 +62,17 @@ data class TvState(
     val languages: Set<String> = emptySet(),
 ) {
     val byKey: Map<String, TvChannel> by lazy { channels.associateBy { it.key } }
+
+    /**
+     * The channels up and down go through while [key] plays: the list it was chosen in ([chosen], keys), or every
+     * one when it is not in it (a channel among the channels, a station among the stations; [adult]: those too).
+     */
+    fun zapList(key: String, chosen: List<String>, adult: Boolean): List<TvChannel> {
+        val list = chosen.mapNotNull { byKey[it] }
+        if (list.any { it.key == key }) return list
+        val radio = byKey[key]?.channel?.radio == true
+        return channels.filter { it.channel.radio == radio && (adult || !it.channel.adult) }
+    }
 }
 
 object LiveTv {
