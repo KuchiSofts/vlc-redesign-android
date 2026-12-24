@@ -149,9 +149,12 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         val forUri = follow() ?: return
         val mw = activity.service?.currentMediaWrapper ?: return
         activity.lifecycleScope.launch {
-            val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }.also { media = it }
+            val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }
             OnlineSubtitles.rememberMatch(ctx, m, match)
-            if (follow() == forUri) search(match)
+            // (another video by now: this media isn't its own)
+            if (follow() != forUri) return@launch
+            media = m
+            search(match)
         }
     }
 
