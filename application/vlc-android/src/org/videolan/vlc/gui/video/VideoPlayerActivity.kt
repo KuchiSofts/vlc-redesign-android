@@ -877,7 +877,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
     @TargetApi(Build.VERSION_CODES.O)
     override fun onUserLeaveHint() {
-        if (!isInPictureInPictureMode && displayManager.isPrimary && !isShowingDialog &&
+        if (!isFinishing && !isInPictureInPictureMode && displayManager.isPrimary && !isShowingDialog &&
                 "2" == settings.getString(KEY_VIDEO_APP_SWITCH, "0") && isInteractive && service?.hasRenderer() == false)
             switchToPopup()
     }
@@ -899,44 +899,57 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         outState.putBoolean(KEY_LIST, overlayDelegate.hasPlaylist)
     }
 
+    /** the video in a small window: the system's, else the app's own one; false when none opened (the user is told why) */
     @TargetApi(Build.VERSION_CODES.O)
-    fun switchToPopup() {
-        if (isBenchmark) return
+    fun switchToPopup(): Boolean {
+        if (isBenchmark) return false
         optionsDelegate?.hide()
         //look for dialogs and close them
         supportFragmentManager.fragments.forEach { (it as? DialogFragment)?.dismiss() }
         val mw = service?.currentMediaWrapper
-        if (mw == null || !AndroidDevices.pipAllowed || !isStarted()) return
+        if (mw == null || !AndroidDevices.pipAllowed || !isStarted()) return false
 
         val forceLegacy = Settings.getInstance(this).getBoolean(POPUP_FORCE_LEGACY, false)
         if (AndroidDevices.hasPiP && !forceLegacy) {
-            Permissions.checkPiPPermission(this)
-            if (AndroidUtil.isOOrLater)
-                try {
-                    val track = service?.playlistManager?.player?.mediaplayer?.getSelectedVideoTrack()
-                            ?: return
-                    val width = track.getWidth()
-                    val height = track.getHeight()
-                    val paramBuilder = PictureInPictureParams.Builder()
-                    if (width != 0 && height != 0 && (width.toFloat() / height.toFloat()) in 0.418410f..2.39f)
-                        paramBuilder.setAspectRatio(Rational(width, height))
-                    paramBuilder.setActions(listOf())
-                    service?.updateWidgetState()
-                    enterPictureInPictureMode(paramBuilder.build())
-                } catch (e: IllegalArgumentException) { // Fallback with default parameters
-                    Log.w(TAG, e.message, e)
-                    enterPictureInPictureMode()
-                }
-            else enterPictureInPictureMode()
-        } else {
-            if (Permissions.canDrawOverlays(this)) {
-                switchingView = true
-                switchToPopup = true
-                if (service?.isPlaying != true) mw.addFlags(MediaWrapper.MEDIA_PAUSED)
-                cleanUI()
-                exitOK()
-            } else Permissions.checkDrawOverlaysPermission(this)
+            if (!AndroidUtil.isOOrLater) {
+                enterPictureInPictureMode()
+                return true
+            }
+            val track = service?.playlistManager?.player?.mediaplayer?.getSelectedVideoTrack()
+            if (track == null) {
+                UiTools.snacker(this, R.string.no_video)
+                return false
+            }
+            val width = track.getWidth()
+            val height = track.getHeight()
+            val paramBuilder = PictureInPictureParams.Builder()
+            if (width != 0 && height != 0 && (width.toFloat() / height.toFloat()) in 0.418410f..2.39f)
+                paramBuilder.setAspectRatio(Rational(width, height))
+            paramBuilder.setActions(listOf())
+            service?.updateWidgetState()
+            // (refused with these parameters: once more with the default ones)
+            if (startPiP(paramBuilder.build()) || startPiP(PictureInPictureParams.Builder().build())) return true
+            // the system's window is off for the app, and so is the app's own one
+            if (!Permissions.canDrawOverlays(this) && !Permissions.isPiPAllowed(this)) {
+                Permissions.checkPiPPermission(this)
+                return false
+            }
         }
+        if (Permissions.checkDrawOverlaysPermission(this)) return false
+        switchingView = true
+        switchToPopup = true
+        if (service?.isPlaying != true) mw.addFlags(MediaWrapper.MEDIA_PAUSED)
+        cleanUI()
+        exitOK()
+        return true
+    }
+
+    @TargetApi(Build.VERSION_CODES.O)
+    private fun startPiP(params: PictureInPictureParams) = try {
+        enterPictureInPictureMode(params)
+    } catch (e: RuntimeException) { // wrong parameters, or no small window on this device after all
+        Log.w(TAG, e.message, e)
+        false
     }
 
     override fun onVisibleBehindCanceled() {

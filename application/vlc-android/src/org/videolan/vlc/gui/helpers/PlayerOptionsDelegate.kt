@@ -329,11 +329,13 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
                 }
             }
             ID_POPUP_VIDEO -> {
-                (activity as VideoPlayerActivity).switchToPopup()
-                val startMain = Intent(Intent.ACTION_MAIN)
-                startMain.addCategory(Intent.CATEGORY_HOME)
-                startMain.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(startMain)
+                // (no small window: the video stays, going home would stop it)
+                if ((activity as VideoPlayerActivity).switchToPopup()) {
+                    val startMain = Intent(Intent.ACTION_MAIN)
+                    startMain.addCategory(Intent.CATEGORY_HOME)
+                    startMain.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    activity.startActivity(startMain)
+                }
                 hide()
             }
             ID_REPEAT -> setRepeatMode()
