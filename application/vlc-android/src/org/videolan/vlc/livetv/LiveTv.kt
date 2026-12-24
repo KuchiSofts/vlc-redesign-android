@@ -662,7 +662,8 @@ object LiveTv {
     private fun loadAccount(cfg: SourceConfig, download: Boolean, st: SourceState, dir: File): Boolean {
         val json = accountIsJson(cfg)
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
-        val auth = TvAccounts.authOf(cfg.accountType, cfg.account())
+        val asked = cfg.account()
+        val auth = TvAccounts.authOf(cfg.accountType, asked)
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
@@ -673,7 +674,8 @@ object LiveTv {
                 // its token (Jellyfin, Emby, NextPVR's session, HDHomeRun's DeviceAuth, Schedules Direct's)
                 if (loaded.token.isNotEmpty() && (loaded.token != cfg.token || loaded.userId != cfg.userId)) {
                     synchronized(lock) {
-                        sources.firstOrNull { it.id == cfg.id }?.let {
+                        // (edited meanwhile: the token is the old account's)
+                        sources.firstOrNull { it.id == cfg.id && it.account().sameLogin(asked) }?.let {
                             it.token = loaded.token; it.userId = loaded.userId.ifEmpty { it.userId }
                             if (loaded.tokenUntil > 0) it.tokenUntil = loaded.tokenUntil
                         }
@@ -1159,7 +1161,7 @@ object LiveTv {
         // a token it took (Schedules Direct's lasts a day)
         if (a.token.isNotEmpty() && a.token != s.token) {
             synchronized(lock) {
-                sources.firstOrNull { it.id == sourceId }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
+                sources.firstOrNull { it.id == sourceId && it.account().sameLogin(s.account()) }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
             }
             saveConfig()
         }
