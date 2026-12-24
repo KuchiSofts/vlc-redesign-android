@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.videolan.tools.Settings
 import org.videolan.vlc.util.OnlineSubtitles
 import org.videolan.vlc.util.OnlineSubtitles.Problem
 
@@ -80,8 +79,7 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         return state
     }
 
-    /** whether the services are asked by themselves (Settings › Subtitles, the welcome's privacy step) */
-    fun searchesByItself() = Settings.getInstance(activity).getBoolean(OnlineSubtitles.KEY_AUTO, false)
+    fun searchesByItself() = OnlineSubtitles.searchesByItself(activity)
 
     fun busy() = state == State.IDENTIFYING || state == State.SEARCHING
 

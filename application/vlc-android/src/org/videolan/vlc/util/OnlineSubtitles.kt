@@ -52,6 +52,11 @@ object OnlineSubtitles {
 
     /** Settings › Subtitles: look online by itself when a video starts without subtitles in the user's languages */
     const val KEY_AUTO = "rd_sub_online_auto"
+
+    /** whether the services are asked by themselves (Settings › Subtitles, the welcome's privacy step): only when the
+     *  user said so (rd_settings_subtitles.xml has the same default) */
+    fun searchesByItself(context: Context) = Settings.getInstance(context).getBoolean(KEY_AUTO, false)
+
     /** the second language (when there are none in the first) */
     const val KEY_SECOND = "rd_sub_second_language"
     /** the services turned off ("rd_sub_service_<id>" false) */
