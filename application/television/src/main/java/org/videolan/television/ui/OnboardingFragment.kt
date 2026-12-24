@@ -119,14 +119,13 @@ class OnboardingFragment : Fragment() {
 
     private var rows: android.widget.LinearLayout? = null
 
-    /** the privacy page's rows (the online subtitles, on by default as on the desktop; the update check) */
+    /** the privacy page's rows (the online subtitles, off until turned on; the update check) */
     private fun privacyRows(shown: Boolean) {
         val parent = text.parent as? android.widget.RelativeLayout ?: return
         if (!shown) { rows?.visibility = View.GONE; return }
         rows?.let { it.visibility = View.VISIBLE; return }
         val ctx = requireContext()
         val settings = Settings.getInstance(ctx)
-        if (!settings.contains(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO)) settings.putSingle(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, true)
         val box = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; id = View.generateViewId() }
         fun row(label: String, key: String, def: Boolean) {
             val r = android.widget.LinearLayout(ctx).apply {
@@ -149,7 +148,7 @@ class OnboardingFragment : Fragment() {
             r.setOnClickListener { toggle.toggle(); settings.putSingle(key, toggle.isChecked) }
             box.addView(r)
         }
-        row(getString(org.videolan.vlc.R.string.rd_os_auto), org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, true)
+        row(getString(org.videolan.vlc.R.string.rd_os_auto), org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, false)
         row(getString(org.videolan.vlc.R.string.rd_check_updates), org.videolan.vlc.util.RdUpdateCheck.KEY_CHECK, true)
         parent.addView(box, android.widget.RelativeLayout.LayoutParams(text.layoutParams.width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             addRule(android.widget.RelativeLayout.BELOW, text.id)
