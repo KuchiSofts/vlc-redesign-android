@@ -312,6 +312,8 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
      */
     private var switchingView: Boolean = false
     private var switchToPopup: Boolean = false
+    /** the system's small window was asked for and is opening ([isInPictureInPictureMode] says it only once it is open) */
+    private var pipOpening = false
 
     //Volume
     internal lateinit var audiomanager: AudioManager
@@ -809,6 +811,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     override fun onResume() {
         overridePendingTransition(0, 0)
         super.onResume()
+        pipOpening = false
         isShowingDialog = false
         waitingForPin = false
 
@@ -904,6 +907,8 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     @TargetApi(Build.VERSION_CODES.O)
     fun switchToPopup(): Boolean {
         if (isBenchmark) return false
+        // (the menu opened it and went home, which asks for it again: the app's own window would close it)
+        if (pipOpening) return true
         optionsDelegate?.hide()
         //look for dialogs and close them
         supportFragmentManager.fragments.forEach { (it as? DialogFragment)?.dismiss() }
@@ -914,6 +919,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         if (AndroidDevices.hasPiP && !forceLegacy) {
             if (!AndroidUtil.isOOrLater) {
                 enterPictureInPictureMode()
+                pipOpening = true
                 return true
             }
             val track = service?.playlistManager?.player?.mediaplayer?.getSelectedVideoTrack()
@@ -929,9 +935,12 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             paramBuilder.setActions(listOf())
             service?.updateWidgetState()
             // (refused with these parameters: once more with the default ones)
-            if (startPiP(paramBuilder.build()) || startPiP(PictureInPictureParams.Builder().build())) return true
-            // the system's window is off for the app, and so is the app's own one
-            if (!Permissions.canDrawOverlays(this) && !Permissions.isPiPAllowed(this)) {
+            if (startPiP(paramBuilder.build()) || startPiP(PictureInPictureParams.Builder().build())) {
+                pipOpening = true
+                return true
+            }
+            // the system's window is off for the app, and so is the app's own one (none on a TV: a remote can't reach it)
+            if (AndroidDevices.isAndroidTv || !Permissions.canDrawOverlays(this) && !Permissions.isPiPAllowed(this)) {
                 Permissions.checkPiPPermission(this)
                 return false
             }
@@ -2676,6 +2685,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        pipOpening = false
         service?.isInPiPMode?.value = isInPictureInPictureMode
         service?.mediaplayer?.updateVideoSurfaces()
     }
