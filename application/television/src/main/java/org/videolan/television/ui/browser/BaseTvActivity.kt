@@ -47,6 +47,7 @@ import org.videolan.television.ui.dialogs.ConfirmationTvActivity
 import org.videolan.tools.KeyHelper
 import org.videolan.tools.Settings
 import org.videolan.tools.getContextWithLocale
+import org.videolan.tools.withConfiguration
 import org.videolan.tools.withRdOverrides
 import org.videolan.vlc.ExternalMonitor
 import org.videolan.vlc.MediaParsingService
@@ -73,15 +74,11 @@ abstract class BaseTvActivity : FragmentActivity(), IDialogManager {
     private val idleScreen by lazy { RdTvIdleScreen(this) }
 
     override fun attachBaseContext(newBase: Context?) {
-        super.attachBaseContext(newBase?.getContextWithLocale(AppContextProvider.locale)?.withRdOverrides())
         // VLC Redesign: the TV layout is in the design's dark palette whatever the phone's theme, the parts it shares
-        // with the phone (the players' menus and sheets, the dialogs) as well
-        newBase?.let {
-            val uiMode = it.resources.configuration.uiMode
-            applyOverrideConfiguration(Configuration().apply {
-                this.uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
-            })
-        }
+        // with the phone (the players' menus and sheets, the dialogs) as well. Said with the language and the rest: an override of its own took their place
+        super.attachBaseContext(newBase?.getContextWithLocale(AppContextProvider.locale)?.withRdOverrides()?.withConfiguration {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        })
     }
 
     override fun getApplicationContext(): Context {
