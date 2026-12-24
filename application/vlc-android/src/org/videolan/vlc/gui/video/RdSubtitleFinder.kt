@@ -102,11 +102,11 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         job = activity.lifecycleScope.launch {
             val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }.also { media = it }
             val found = match ?: withContext(Dispatchers.IO) { OnlineSubtitles.identify(ctx, m) }
-            if (uri != forUri) return@launch
+            if (follow() != forUri) return@launch
             state = State.SEARCHING
             changed()
             val out = OnlineSubtitles.search(ctx, m, found)
-            if (uri != forUri) return@launch
+            if (follow() != forUri) return@launch
             show(out)
         }
     }
@@ -151,7 +151,7 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         activity.lifecycleScope.launch {
             val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }.also { media = it }
             OnlineSubtitles.rememberMatch(ctx, m, match)
-            search(match)
+            if (follow() == forUri) search(match)
         }
     }
 
@@ -168,8 +168,9 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         changed()
         activity.lifecycleScope.launch {
             val (file, problem) = OnlineSubtitles.download(ctx, result, m)
+            // (another video by now: the subtitle isn't its own)
+            if (follow() != forUri) return@launch
             loadingId = null
-            if (uri != forUri) return@launch
             if (file == null) {
                 changed()
                 done(problem ?: Problem.Unpack)
