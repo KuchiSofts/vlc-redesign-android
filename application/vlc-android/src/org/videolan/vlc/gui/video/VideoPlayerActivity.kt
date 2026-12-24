@@ -238,6 +238,7 @@ import org.videolan.vlc.util.IDialogManager
 import org.videolan.vlc.util.LocaleUtil
 import org.videolan.vlc.util.LocaleUtil.localeEquivalent
 import org.videolan.vlc.util.Permissions
+import org.videolan.vlc.util.isPrivateFile
 import org.videolan.vlc.util.Util
 import org.videolan.vlc.util.hasNotch
 import org.videolan.vlc.util.isTalkbackIsEnabled
@@ -839,7 +840,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             var uri: Uri? = if (intent.hasExtra(PLAY_EXTRA_ITEM_LOCATION)) {
                 intent.extras?.parcelable<Uri>(PLAY_EXTRA_ITEM_LOCATION)
             } else intent.data
-            if (uri == null || uri == videoUri) return
+            if (uri == null || uri == videoUri || uri.isPrivateFile(this@VideoPlayerActivity)) return
             if ("file" == uri.scheme && uri.path?.startsWith("/sdcard") == true) {
                 val convertedUri = FileUtils.convertLocalUri(uri)
                 if (convertedUri == videoUri) return
@@ -3096,11 +3097,12 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 } catch (e: IllegalStateException) {
                     ""
                 }
-                videoUri = if (translatedPath.isNotEmpty()) translatedPath.toUri() else it
+                val opened = if (translatedPath.isNotEmpty()) translatedPath.toUri() else it
+                if (!opened.isPrivateFile(this)) videoUri = opened
             }
             if (extras != null) {
                 if (intent.hasExtra(PLAY_EXTRA_ITEM_LOCATION)) {
-                    videoUri = extras.parcelable(PLAY_EXTRA_ITEM_LOCATION)
+                    videoUri = extras.parcelable<Uri>(PLAY_EXTRA_ITEM_LOCATION)?.takeUnless { it.isPrivateFile(this) }
                     intent.removeExtra(PLAY_EXTRA_ITEM_LOCATION)
                 }
                 fromStart = fromStart or extras.getBoolean(PLAY_EXTRA_FROM_START, false)
@@ -3114,7 +3116,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 }
                 positionInPlaylist = extras.getInt(PLAY_EXTRA_OPENED_POSITION, -1)
 
-                subtitlesExtraPath = extras.getString(PLAY_EXTRA_SUBTITLES_LOCATION)
+                subtitlesExtraPath = extras.getString(PLAY_EXTRA_SUBTITLES_LOCATION)?.takeUnless { java.io.File(it).isPrivateFile(this) }
                 subtitlesExtraPath?.takeIf { it.isNotEmpty() }?.let { path -> lifecycleScope.launch { service.addSubtitleTrackAsync(Uri.fromFile(java.io.File(path)), true) } }
                 if (intent.hasExtra(PLAY_EXTRA_ITEM_TITLE))
                     itemTitle = extras.getString(PLAY_EXTRA_ITEM_TITLE)

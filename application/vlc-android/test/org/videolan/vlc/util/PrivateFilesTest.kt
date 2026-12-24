@@ -1,0 +1,33 @@
+package org.videolan.vlc.util
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class PrivateFilesTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun insideWhateverTheSpelling() {
+        val own = listOf(tmp.newFolder("app"))
+        val movies = tmp.newFolder("movies")
+        assertTrue(File(own[0], "files/a.json").isInside(own))
+        assertTrue(own[0].isInside(own))
+        assertTrue(File(movies, "../app/files/a.json").isInside(own))
+        assertTrue(File(own[0], "x/../files/./a.json").isInside(own))
+    }
+
+    @Test fun outside() {
+        val own = listOf(tmp.newFolder("app"))
+        assertFalse(File(tmp.root, "movies/a.mkv").isInside(own))
+        // a name that only begins the same, and a way out of the folder
+        assertFalse(File(tmp.root, "app2/a.mkv").isInside(own))
+        assertFalse(File(own[0], "../movies/a.mkv").isInside(own))
+    }
+
+    @Test fun aPathThatCannotBeReadIsNotOpened() {
+        assertTrue(File("a\u0000b").isInside(listOf(tmp.root)))
+    }
+}

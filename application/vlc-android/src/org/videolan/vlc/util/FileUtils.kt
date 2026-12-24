@@ -385,8 +385,11 @@ object FileUtils {
         return null
     }
 
+    /** The address to play; null for a shared one that turns out to be a file of the app itself. */
     @WorkerThread
-    fun getUri(data: Uri?): Uri? {
+    fun getUri(data: Uri?): Uri? = expandUri(data)?.takeUnless { data?.scheme == "content" && it.isPrivateFile(AppContextProvider.appContext) }
+
+    private fun expandUri(data: Uri?): Uri? {
         var uri = data
         val ctx = AppContextProvider.appContext
         if (data != null && data.scheme == "content") {

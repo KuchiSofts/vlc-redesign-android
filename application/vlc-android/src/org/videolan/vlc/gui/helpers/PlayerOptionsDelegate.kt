@@ -248,10 +248,10 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
             return
         }
         // Settings › Video › Recording › Save recordings to: Movies (as before), Download, or the app's own folder
-        val own = java.io.File(activity.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: activity.filesDir, "VLC Recordings")
+        val own = org.videolan.vlc.util.ownRecordingsDir(activity)
         val place = org.videolan.tools.Settings.getInstance(activity).getString("rd_record_dir", "movies")
         val shared = if (place == "app") null else java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
-                if (place == "downloads") android.os.Environment.DIRECTORY_DOWNLOADS else android.os.Environment.DIRECTORY_MOVIES), "VLC Recordings")
+                if (place == "downloads") android.os.Environment.DIRECTORY_DOWNLOADS else android.os.Environment.DIRECTORY_MOVIES), org.videolan.vlc.util.RECORDINGS_FOLDER)
         val dir = if (shared != null && (shared.isDirectory || shared.mkdirs()) && shared.canWrite()) shared
                 else own.apply { mkdirs() }
         val ok = mp.record(dir.absolutePath)

@@ -81,6 +81,7 @@ import org.videolan.vlc.gui.video.VideoPlayerActivity
 import org.videolan.vlc.media.MediaUtils
 import org.videolan.vlc.util.FileUtils
 import org.videolan.vlc.util.Permissions
+import org.videolan.vlc.util.isPrivateFile
 import org.videolan.vlc.util.Util
 import org.videolan.vlc.util.checkWatchNextId
 import videolan.org.commontools.TV_CHANNEL_PATH_APP
@@ -180,6 +181,10 @@ class StartActivity : FragmentActivity() {
             val cd = intent.clipData
             val item = if (cd != null && cd.itemCount > 0) cd.getItemAt(0) else null
             val rawUri: Uri? = item?.uri ?: intent.parcelable<Uri>(Intent.EXTRA_STREAM)
+            if ((rawUri ?: item?.text?.toString()?.toUri())?.isPrivateFile(this) == true) {
+                finish()
+                return
+            }
             if (rawUri != null) {
                 // try to get a mime type, amaze doesn't seem to share a video with it
                 val mimeType: String? = intent.type
@@ -347,6 +352,10 @@ class StartActivity : FragmentActivity() {
     }
 
     private fun startPlaybackFromApp(intent: Intent) = lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (intent.data?.isPrivateFile(this@StartActivity) == true) {
+            finish()
+            return@launch
+        }
         // workaround for a Android 9 bug
         // https://issuetracker.google.com/issues/113122354
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P && !awaitAppIsForegroung()) {
