@@ -59,20 +59,30 @@ object RdUpdateCheck {
     fun resetAt(header: String?, now: Long = System.currentTimeMillis()): Long? =
         header?.trim()?.toLongOrNull()?.times(1000L)?.takeIf { it > now }
 
+    /** the release offered and not answered yet (the screen turned under the offer): offered again, with no new check */
+    @Volatile var pending: Release? = null
+        private set
+
+    /** nothing to offer, or the user answered: the next check is a day away */
+    fun answered(context: Context) {
+        pending = null
+        Settings.getInstance(context).putSingle(KEY_LAST, System.currentTimeMillis())
+    }
+
     /** The newer release to offer, or null (switched off, checked today, skipped, none, offline) */
     suspend fun check(context: Context): Release? = withContext(Dispatchers.IO) {
         val settings = Settings.getInstance(context)
         if (!settings.getBoolean(KEY_CHECK, true)) return@withContext null
-        val now = System.currentTimeMillis()
-        if (now - settings.getLong(KEY_LAST, 0L) in 0 until INTERVAL) return@withContext null
+        pending?.let { return@withContext it }
+        if (System.currentTimeMillis() - settings.getLong(KEY_LAST, 0L) in 0 until INTERVAL) return@withContext null
         val release = try {
             fetch()
         } catch (e: Exception) {
             Log.w(TAG, "No update check: ${e.message}")
             return@withContext null
         }
-        settings.putSingle(KEY_LAST, now)
         release?.takeIf { isNewer(it.version, BuildConfig.RD_VERSION_NAME) && it.version != settings.getString(KEY_SKIPPED, null) }
+            .also { if (it == null) answered(context) else pending = it }
     }
 
     /** A check the user asked for: now, whatever the switch, the day or a skipped version say */
@@ -85,7 +95,7 @@ object RdUpdateCheck {
             Log.w(TAG, "No update check: ${e.message}")
             return@withContext Result.Offline
         }
-        Settings.getInstance(context).putSingle(KEY_LAST, System.currentTimeMillis())
+        answered(context)
         if (release != null && isNewer(release.version, BuildConfig.RD_VERSION_NAME)) Result.Available(release) else Result.UpToDate
     }
 

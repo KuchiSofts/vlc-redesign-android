@@ -89,6 +89,7 @@ import org.videolan.vlc.media.MediaUtils
 import org.videolan.vlc.reloadLibrary
 import org.videolan.vlc.util.AutoUpdate
 import org.videolan.vlc.util.RdUpdateCheck
+import org.videolan.vlc.util.closedWith
 import org.videolan.vlc.util.Permissions
 import org.videolan.vlc.util.Util
 import org.videolan.vlc.util.WhatsNewManager
@@ -145,19 +146,23 @@ class MainActivity : ContentActivity(),
 
         // VLC Redesign's own releases on GitHub (RdUpdateCheck): offered, never installed by itself;
         // not over another card of this start (What's new, a permission), the next start asks
-        if (!otherCard && savedInstanceState == null) lifecycleScope.launch {
+        if (!otherCard && (savedInstanceState == null || RdUpdateCheck.pending != null)) lifecycleScope.launch {
             val release = RdUpdateCheck.check(this@MainActivity) ?: return@launch
             if (isFinishing) return@launch
             MaterialAlertDialogBuilder(this@MainActivity)
                 .setTitle(getString(R.string.rd_update_available, release.version))
                 .setMessage(getString(R.string.rd_update_you_have, BuildConfig.RD_VERSION_NAME))
                 // (a TV box without a browser: told, not a crash)
-                .setPositiveButton(R.string.download) { _, _ -> rdOpenLink(release.apkUrl) }
-                .setNeutralButton(R.string.rd_update_whats_new) { _, _ -> rdOpenLink(release.pageUrl) }
+                .setPositiveButton(R.string.download) { _, _ -> RdUpdateCheck.answered(this@MainActivity); rdOpenLink(release.apkUrl) }
+                .setNeutralButton(R.string.rd_update_whats_new) { _, _ -> RdUpdateCheck.answered(this@MainActivity); rdOpenLink(release.pageUrl) }
                 .setNegativeButton(R.string.skip) { _, _ ->
+                    RdUpdateCheck.answered(this@MainActivity)
                     settings.putSingle(RdUpdateCheck.KEY_SKIPPED, release.version)
                 }
+                // (closed with Back or a tap beside it; not when the screen is turned)
+                .setOnCancelListener { RdUpdateCheck.answered(this@MainActivity) }
                 .show()
+                .closedWith(this@MainActivity)
         }
 
         lifecycleScope.launch {
