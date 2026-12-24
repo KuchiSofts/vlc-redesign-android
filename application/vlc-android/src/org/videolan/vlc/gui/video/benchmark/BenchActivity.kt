@@ -195,7 +195,7 @@ class BenchActivity : ShallowVideoPlayer() {
 
         super.onCreate(savedInstanceState)
         /* before the checks below: onDestroy() unregisters it whatever they say */
-        this.registerReceiverCompat(broadcastReceiver, IntentFilter(ACTION_CONTINUE_BENCHMARK), true)
+        this.registerReceiverCompat(broadcastReceiver, IntentFilter(ACTION_CONTINUE_BENCHMARK), false)
 
         /* Determining the benchmark mode */
         if (!intent.hasExtra(EXTRA_ACTION)) {
