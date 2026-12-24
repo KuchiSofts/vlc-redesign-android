@@ -891,8 +891,9 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         val mediaList = service?.playlistManager?.getMediaList() ?: savedMediaList
         val mediaIndex = service?.playlistManager?.currentIndex ?: savedMediaIndex
         if (mediaList != null) {
-            outState.putParcelableArrayList(KEY_MEDIA_LIST, ArrayList(mediaList))
-            outState.putInt(KEY_MEDIA_INDEX, mediaIndex)
+            val (list, index) = rdQueueToSave(mediaList, mediaIndex)
+            outState.putParcelableArrayList(KEY_MEDIA_LIST, ArrayList(list))
+            outState.putInt(KEY_MEDIA_INDEX, index)
             savedMediaList = null
         }
         videoUri = null
@@ -3633,6 +3634,14 @@ fun setConstraintPercent(view: Guideline, percent: Float) {
 fun setProgressMax(view: SeekBar, length: Long) {
     view.max =  if (length == 0L) NO_LENGTH_PROGRESS_MAX else length.toInt()
 }
+
+/**
+ * VLC Redesign: the queue kept while the system closes the player: a very long one is over what Android takes (1 MB
+ * for everything the app keeps) and closed the app, so only the video playing is kept of it.
+ * shortcut: counts items, not bytes; measure the parcel if a queue of 100 ever turns out too large
+ */
+internal fun <T> rdQueueToSave(queue: List<T>, index: Int, max: Int = 100): Pair<List<T>, Int> =
+    if (queue.size <= max) Pair(queue, index) else Pair(listOf(queue[index.coerceIn(queue.indices)]), 0)
 
 /** VLC Redesign, Settings > Subtitles > Enable subtitles (the desktop's spu): off, a video starts without subtitles */
 const val KEY_RD_SPU = "rd_spu"
