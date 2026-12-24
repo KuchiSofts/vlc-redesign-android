@@ -104,6 +104,7 @@ import org.videolan.vlc.gui.helpers.talkbackAppend
 import org.videolan.vlc.gui.helpers.UiTools
 import org.videolan.vlc.gui.helpers.UiTools.showVideoTrack
 import org.videolan.vlc.gui.helpers.hf.checkPIN
+import org.videolan.vlc.gui.livetv.TvPlayerHook
 import org.videolan.vlc.gui.view.PlayerProgress
 import org.videolan.vlc.gui.view.RdVolumeMeter
 import org.videolan.vlc.isVLC4
@@ -675,7 +676,8 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
 
                 wasPlaying = service.isPlaying
             }
-            hudBinding.playerOverlayPlay.requestFocus()
+            // (a channel picked in the list over the video starts: the remote stays in the list)
+            if (!TvPlayerHook.listShown(player)) hudBinding.playerOverlayPlay.requestFocus()
             if (::playlistAdapter.isInitialized) {
                 playlistAdapter.setCurrentlyPlaying(service.isPlaying)
             }

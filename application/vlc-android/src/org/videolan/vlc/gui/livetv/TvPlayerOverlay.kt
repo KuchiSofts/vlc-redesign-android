@@ -102,6 +102,7 @@ object TvPlayerHook : Application.ActivityLifecycleCallbacks {
     /** a channel plays in this player: the list of the channels can be opened over it (the player's menu) */
     fun hasList(activity: Activity) = overlays[activity]?.active() == true
     fun openList(activity: Activity) { overlays[activity]?.openList() }
+    fun listShown(activity: Activity) = overlays[activity]?.listShown == true
 }
 
 /** The colours over the video (the dark theme's, whatever the theme). */
@@ -696,7 +697,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
     }
     /** the panel at the start of the screen; a touch on the rest closes it */
     private var listBox: FrameLayout? = null
-    private val listShown get() = listBox?.isVisible == true
+    internal val listShown get() = listBox?.isVisible == true
     private val listBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closeList()
     }
