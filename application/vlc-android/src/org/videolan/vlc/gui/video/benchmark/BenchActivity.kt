@@ -194,6 +194,8 @@ class BenchActivity : ShallowVideoPlayer() {
         isBenchmark = true
 
         super.onCreate(savedInstanceState)
+        /* before the checks below: onDestroy() unregisters it whatever they say */
+        this.registerReceiverCompat(broadcastReceiver, IntentFilter(ACTION_CONTINUE_BENCHMARK), true)
 
         /* Determining the benchmark mode */
         if (!intent.hasExtra(EXTRA_ACTION)) {
@@ -233,8 +235,6 @@ class BenchActivity : ShallowVideoPlayer() {
 
         orientationMode = PlayerOrientationMode(true, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         requestedOrientation = getScreenOrientation(orientationMode)
-
-        this.registerReceiverCompat(broadcastReceiver, IntentFilter(ACTION_CONTINUE_BENCHMARK), true)
     }
 
     override fun onResume() {
@@ -430,8 +430,9 @@ class BenchActivity : ShallowVideoPlayer() {
     }
 
     private fun continueScreenshots() {
+        val timestamps = screenshotsTimestamp ?: return
         screenshotCount++
-        if (screenshotCount < screenshotsTimestamp!!.size) {
+        if (screenshotCount < timestamps.size) {
             seekScreenshot()
         } else {
             finish()
@@ -582,9 +583,9 @@ class BenchActivity : ShallowVideoPlayer() {
      */
     override fun finish() {
         if (isSpeed) {
-            service!!.setRate(oldRate, true)
+            service?.setRate(oldRate, true)
         } else {
-            service!!.playlistManager.setRepeatType(oldRepeating)
+            service?.playlistManager?.setRepeatType(oldRepeating)
         }
         /* Resetting vout preference to it value before the benchmark */
         if (isHardware && oldOpenglValue != "-2") {

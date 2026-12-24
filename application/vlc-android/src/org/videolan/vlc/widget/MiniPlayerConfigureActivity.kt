@@ -209,7 +209,8 @@ class MiniPlayerConfigureActivity : BaseActivity() {
     }
 
     override fun finish() {
-        onWidgetContainerClicked()
+        // (opened without a widget: nothing to refresh)
+        if (::model.isInitialized) onWidgetContainerClicked()
         super.finish()
     }
 

@@ -834,7 +834,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                         ?: return@run
             }
             var uri: Uri? = if (intent.hasExtra(PLAY_EXTRA_ITEM_LOCATION)) {
-                intent.extras?.parcelable<Parcelable>(PLAY_EXTRA_ITEM_LOCATION) as Uri?
+                intent.extras?.parcelable<Uri>(PLAY_EXTRA_ITEM_LOCATION)
             } else intent.data
             if (uri == null || uri == videoUri) return
             if ("file" == uri.scheme && uri.path?.startsWith("/sdcard") == true) {
