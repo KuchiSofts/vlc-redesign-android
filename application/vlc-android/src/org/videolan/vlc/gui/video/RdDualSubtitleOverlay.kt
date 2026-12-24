@@ -79,7 +79,11 @@ class RdDualSubtitleOverlay(private val activity: VideoPlayerActivity) {
             return
         }
         if (now == uri && wanted == language) {
-            if (!running) resume()
+            if (!running) {
+                // (stopped before its file was found: looked for again)
+                if (cues.isEmpty()) find(now, wanted)
+                resume()
+            }
             return
         }
         stop()
