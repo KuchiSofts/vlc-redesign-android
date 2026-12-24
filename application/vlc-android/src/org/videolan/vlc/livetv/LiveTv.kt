@@ -280,7 +280,7 @@ object LiveTv {
             Log.i(TAG, "${twice.size} sources added twice were let go")
             saveConfig()
             for (id in twice) sourceDir(id).deleteRecursively()
-        } else if (clear) guarded { saveConfig() } // (links an older version kept as they are; no room for it: the next start)
+        } else if (clear) saveConfig() // (links an older version kept as they are; no room for it: the next start)
     }
 
     /** the sources are read (a source added or changed goes in the list at once, before the worker gets to it) */
@@ -289,7 +289,8 @@ object LiveTv {
     /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
     private fun holdsLogin(address: String) = '@' in address || '?' in address
 
-    private fun saveConfig() = synchronized(configFile) { writeConfig() }
+    /** (a full storage must not close the app, whichever thread saves: the file of before stays) */
+    private fun saveConfig() = guarded { synchronized(configFile) { writeConfig() } }
 
     /** (one writer at a time: the interface's thread and the worker both save) */
     private val configFile = Any()
