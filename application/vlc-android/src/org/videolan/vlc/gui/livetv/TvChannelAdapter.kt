@@ -34,7 +34,7 @@ import org.videolan.vlc.livetv.TvPlayback
 internal class TvChannelAdapter(
     private val context: Context,
     private val onPlay: (TvChannel) -> Unit,
-    private val onMenu: (TvChannel, View) -> Unit,
+    private val onMenu: ((TvChannel, View) -> Unit)?,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var grid = false
@@ -136,7 +136,7 @@ internal class TvChannelAdapter(
             marks.addView(fav, LinearLayout.LayoutParams(ctx.tvPx(18f), ctx.tvPx(18f)).apply { marginStart = ctx.tvPx(6f) })
             row.addView(marks, LinearLayout.LayoutParams(ctx.tvPx(70f), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ctx.tvPx(10f) })
             row.setOnClickListener { channel?.let(onPlay) }
-            row.setOnLongClickListener { v -> channel?.let { onMenu(it, v) }; true }
+            if (onMenu != null) row.setOnLongClickListener { v -> channel?.let { onMenu(it, v) }; true }
         }
 
         fun bind(c: TvChannel) {
@@ -240,7 +240,7 @@ internal class TvChannelAdapter(
             card.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.tvPx(14f) })
             card.addView(nowTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.tvPx(4f) })
             card.setOnClickListener { channel?.let(onPlay) }
-            card.setOnLongClickListener { v -> channel?.let { onMenu(it, v) }; true }
+            if (onMenu != null) card.setOnLongClickListener { v -> channel?.let { onMenu(it, v) }; true }
             card.setOnFocusChangeListener { _, _ -> look() }
         }
 

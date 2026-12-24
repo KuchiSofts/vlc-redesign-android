@@ -88,6 +88,8 @@ private const val ID_SORT_QUEUE = 109L
 private const val ID_ADD_FILES = 110L
 /** VLC Redesign: the song's lyrics (RdLyricsSheet), as the desktop's music view */
 private const val ID_LYRICS = 111L
+/** VLC Redesign, Live TV: the list of the channels over the one playing */
+private const val ID_TV_CHANNELS = 112L
 @SuppressLint("ShowToast")
 class PlayerOptionsDelegate(val activity: FragmentActivity, val service: PlaybackService, private val showABReapeat:Boolean = true)  {
 
@@ -111,6 +113,7 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
     fun setup() {
         if (!this::recyclerview.isInitialized || PlayerController.playbackState == PlaybackStateCompat.STATE_STOPPED) return
         val options = mutableListOf<PlayerOption>()
+        if (org.videolan.vlc.gui.livetv.TvPlayerHook.hasList(activity)) options.add(PlayerOption(ID_TV_CHANNELS, R.drawable.rd_ic_list, res.getString(R.string.rd_tv_channels)))
         if (video) options.add(PlayerOption(ID_LOCK_PLAYER, R.drawable.ic_lock_player, res.getString(R.string.lock)))
         options.add(PlayerOption(ID_SLEEP, R.drawable.ic_sleep, res.getString(R.string.sleep_title)))
         if (!isChromecast) options.add(PlayerOption(ID_PLAYBACK_SPEED, R.drawable.ic_speed, res.getString(R.string.playback_speed)))
@@ -318,6 +321,10 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
             ID_LYRICS -> {
                 hide()
                 org.videolan.vlc.gui.audio.RdLyricsSheet.show(activity.supportFragmentManager)
+            }
+            ID_TV_CHANNELS -> {
+                hide()
+                org.videolan.vlc.gui.livetv.TvPlayerHook.openList(activity)
             }
             ID_SLEEP -> {
                 showFragment(ID_SLEEP)
