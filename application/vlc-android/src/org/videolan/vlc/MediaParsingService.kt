@@ -245,6 +245,21 @@ class MediaParsingService : LifecycleService(), DevicesDiscoveryCb {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15 gives a dataSync service six hours a day, and closes the app if it isn't stopped seconds after this
+     * call. exitCommand() waits for the scan's end: not here. (The scan goes on while the app is open.)
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "the scan's time in the background is over")
+        if (wakeLock.isHeld) try {
+            wakeLock.release()
+        } catch (t: Throwable) {
+            //catching here as isHeld is not thread safe
+        }
+        hideNotification()
+        stopSelf()
+    }
+
     @TargetApi(Build.VERSION_CODES.O)
     private fun forceForeground() {
         val notification = NotificationHelper.createScanNotification(applicationContext, getString(R.string.loading_medialibrary), scanPaused, -1, -1)
