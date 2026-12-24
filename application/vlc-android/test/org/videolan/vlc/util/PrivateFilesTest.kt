@@ -27,6 +27,12 @@ class PrivateFilesTest {
         assertFalse(File(own[0], "../movies/a.mkv").isInside(own))
     }
 
+    @Test fun networkLinksAreNotFiles() {
+        for (s in listOf("http", "HTTPS", "rtsp", "rtmp", "rtp", "udp", "mms", "smb", "ftp", "sftp", "nfs", "upnp", "srt")) assertTrue(s, s.isNetworkScheme())
+        // these may name a file of the device, and stay checked
+        for (s in listOf(null, "", "file", "FILE", "content", "fd", "zip", "http/ts")) assertFalse("$s", s.isNetworkScheme())
+    }
+
     @Test fun aPathThatCannotBeReadIsNotOpened() {
         assertTrue(File("a\u0000b").isInside(listOf(tmp.root)))
     }

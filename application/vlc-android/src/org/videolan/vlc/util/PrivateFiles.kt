@@ -8,6 +8,14 @@ import java.io.IOException
 
 const val RECORDINGS_FOLDER = "VLC Recordings"
 
+/** What the player reads from the network: these addresses never name a file of the device. */
+private val NETWORK_SCHEMES = setOf("http", "https", "httplive", "icyx", "itpc", "unsv",
+        "rtsp", "rtsps", "rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte", "rtmpts", "rtp", "srtp", "rtptcp",
+        "udp", "udp4", "udp6", "udplite", "udpstream", "tcp", "dccp", "srt", "rist", "satip", "sap", "sdp",
+        "mms", "mmsh", "mmst", "mmsu", "ftp", "ftps", "ftpes", "sftp", "ssh", "smb", "smb2", "cifs", "nfs", "upnp")
+
+internal fun String?.isNetworkScheme() = this?.lowercase() in NETWORK_SCHEMES
+
 /** The recordings' folder of the app's own, when the shared one cannot be written. */
 fun ownRecordingsDir(context: Context) = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, RECORDINGS_FOLDER)
 
@@ -15,6 +23,8 @@ fun ownRecordingsDir(context: Context) = File(context.getExternalFilesDir(Enviro
 fun Uri.isPrivateFile(context: Context): Boolean {
     // (a user id may come before the authority: "0@...")
     if (scheme.equals("content", true)) return authority?.substringAfterLast('@') == context.packageName + ".provider"
+    // (a link's path is not a file's: a long one can't be told, and would not open)
+    if (scheme.isNetworkScheme()) return false
     return File(path ?: return false).isPrivateFile(context)
 }
 
