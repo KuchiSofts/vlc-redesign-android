@@ -33,6 +33,14 @@ class PrivateFilesTest {
         for (s in listOf(null, "", "file", "FILE", "content", "fd", "zip", "http/ts")) assertFalse("$s", s.isNetworkScheme())
     }
 
+    @Test fun ofTheAppsProviderOnlyTheStorageIsOpened() {
+        for (p in listOf("/external_files/emulated/0/Movies/a.mkv", "/external_files/1234-5678/a..b%20c.mkv", "/external_files/emulated/0/...mkv")) assertTrue(p, isSharedMediaPath(p))
+        for (p in listOf(null, "", "/", "/external_files", "external_files/a.mkv", "//external_files/a.mkv", "/external_files2/a.mkv",
+                "/files/a.json", "/%66iles/a.json", "/files/external_files/a.mkv")) assertFalse("$p", isSharedMediaPath(p))
+        for (up in listOf("..", "%2e%2e", "%2E%2E", ".%2e", "x%2F..%2Fx", "x%2f%2e%2e%2fx")) assertFalse(up, isSharedMediaPath("/external_files/$up/files/a.json"))
+        assertFalse(isSharedMediaPath("/external_files/.."))
+    }
+
     @Test fun aPathThatCannotBeReadIsNotOpened() {
         assertTrue(File("a\u0000b").isInside(listOf(tmp.root)))
     }

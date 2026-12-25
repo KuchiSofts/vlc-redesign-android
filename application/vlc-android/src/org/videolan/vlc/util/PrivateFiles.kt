@@ -22,10 +22,16 @@ fun ownRecordingsDir(context: Context) = File(context.getExternalFilesDir(Enviro
 /** This address is one of the app's own files (its settings, databases, sign-ins), not a media: only the recordings are. */
 fun Uri.isPrivateFile(context: Context): Boolean {
     // (a user id may come before the authority: "0@...")
-    if (scheme.equals("content", true)) return authority?.substringAfterLast('@') == context.packageName + ".provider"
+    if (scheme.equals("content", true)) return authority?.substringAfterLast('@') == context.packageName + ".provider" && !isSharedMediaPath(encodedPath)
     // (a link's path is not a file's: a long one can't be told, and would not open)
     if (scheme.isNetworkScheme()) return false
     return File(path ?: return false).isPrivateFile(context)
+}
+
+/** This path of the app's own provider is a media of the storage (res/xml/provider_paths.xml), one its Share gives; no way out of there. */
+internal fun isSharedMediaPath(encodedPath: String?): Boolean {
+    val names = encodedPath.orEmpty().replace("%2e", ".", true).replace("%2f", "/", true).split('/')
+    return names.size > 2 && names[0].isEmpty() && names[1] == "external_files" && ".." !in names
 }
 
 fun File.isPrivateFile(context: Context): Boolean {
