@@ -3,10 +3,10 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Radio, a page of its own: the internet radio stations of the countries you choose.</item>
-        <item>Live TV opens at once, also when one of your sources does not answer.</item>
-        <item>Live TV: catch-up works with more playlists.</item>
-        <item>The app opens again on the page you left, also after an update.</item>
-        <item>Live TV switched off in Settings leaves no empty page behind.</item>
+        <item>Live TV: a list of the channels over the video. Open it from the channel\'s bar, the player\'s menu or the blue key.</item>
+        <item>Picture-in-picture: Back in the library keeps the small window playing.</item>
+        <item>Subtitles are searched online by themselves only when you say so.</item>
+        <item>The TV pages keep the language, contrast and font size you chose.</item>
+        <item>A library video shared to VLC opens again, and so does a very long link.</item>
     </string-array>
 </resources>
