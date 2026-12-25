@@ -744,7 +744,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         if (!changed && !toCurrent) return
         val current = TvPlayback.current.value
         val first = listLayout.findFirstVisibleItemPosition()
-        val firstKey = listed.getOrNull(first)
+        val old = listed
         val top = listLayout.findViewByPosition(first)?.top ?: 0
         val inSight = !changed && listed.indexOf(current) in listLayout.findFirstCompletelyVisibleItemPosition()..listLayout.findLastCompletelyVisibleItemPosition()
         val focused = listView.focusedChild?.let { listed.getOrNull(listView.getChildAdapterPosition(it)) }
@@ -752,8 +752,12 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             listed = channels.map { it.key }
             listAdapter.submit(channels)
         } else listAdapter.tick()
-        // (the first in sight gone from the list: the one that took its place)
-        if (!toCurrent) listLayout.scrollToPositionWithOffset(listed.indexOf(firstKey).takeIf { it >= 0 } ?: first.coerceIn(0, listed.lastIndex), top)
+        // (the first in sight gone from the list: the next one still there)
+        if (!toCurrent) {
+            val keys = listed.toHashSet()
+            val place = old.drop(maxOf(0, first)).firstOrNull { it in keys }
+            listLayout.scrollToPositionWithOffset(if (place != null) listed.indexOf(place) else listed.lastIndex, top)
+        }
         else if (!inSight) listLayout.scrollToPositionWithOffset(maxOf(0, listed.indexOf(current)), ctx.tvPx(116f))
         // (the remote: a touch has no focus to keep)
         if (toCurrent || focused != null) listView.doOnNextLayout { it.post { focusList(if (toCurrent) current else focused!!) } }
@@ -763,7 +767,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         val focused = listShown && listView.hasFocus()
         listBox?.visibility = View.GONE
         listBack.isEnabled = false
-        // the remote back on the play button, as before the list: Enter pauses, Up and Down change the channel
+        // the remote back on the play button when the controls show, not on whatever comes first in the top bar
         if (focused) activity.overlayDelegate.focusPlayPause()
     }
 
@@ -882,7 +886,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
                 if (typed.isNotEmpty()) { if (down) commit(); return true }
                 // the banner too, with the player's controls (after the key: before Android 9 its first button took it)
-                if (down && !bannerShown && !listShown) root.post { if (active() && !listShown) { bind(); showBanner(true) } }
+                if (down && !bannerShown && !listShown) handler.post { if (active() && !listShown) { bind(); showBanner(true) } }
                 return false
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
