@@ -102,6 +102,7 @@ object TvPlayerHook : Application.ActivityLifecycleCallbacks {
     /** a channel plays in this player: the list of the channels can be opened over it (the player's menu) */
     fun hasList(activity: Activity) = overlays[activity]?.active() == true
     fun openList(activity: Activity) { overlays[activity]?.openList() }
+    fun closeList(activity: Activity) { overlays[activity]?.closeList() }
     fun listShown(activity: Activity) = overlays[activity]?.listShown == true
 }
 
@@ -228,13 +229,15 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         original = w.callback
         w.callback = Callback(original!!)
         jobs.add(activity.lifecycleScope.launch {
+            // (back in the player, the same channel is told again: the list stays where it was)
+            var marked = TvPlayback.current.value
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { TvPlayback.switches.collect { if (it > 0) onSwitch() } }
                 launch { LiveTv.messages.collect { m -> if (m != null && SystemClock.elapsedRealtime() - m.first < 3000 && active()) message(m.second) } }
                 // the progress live, what is on when it changes
                 launch { while (true) { delay(1000); if (bannerShown) { if (activity.isShowingDialog || panelFocused()) showBanner(false) else { place(); bindTimes() } } } }
                 // the list of the channels: the one playing marked, what is on; closed when another media took the player
-                launch { TvPlayback.current.collect { refreshList(true) } }
+                launch { TvPlayback.current.collect { refreshList(it != marked); marked = it } }
                 launch { LiveTv.state.map { it.channels }.distinctUntilChanged().collect { refreshList(false) } }
                 launch { while (true) { delay(30_000); if (listShown) listAdapter.tick() } }
                 launch {
@@ -718,6 +721,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         val channels = TvPlayback.zapList(ctx)
         listed = channels.map { it.key }
         showBanner(false)
+        activity.hideAdvancedOptions()
         activity.overlayDelegate.hideOverlay(true)
         placeList()
         listAdapter.submit(channels)
@@ -748,15 +752,19 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             listed = channels.map { it.key }
             listAdapter.submit(channels)
         } else listAdapter.tick()
-        if (!toCurrent) listLayout.scrollToPositionWithOffset(maxOf(0, listed.indexOf(firstKey)), top)
+        // (the first in sight gone from the list: the one that took its place)
+        if (!toCurrent) listLayout.scrollToPositionWithOffset(listed.indexOf(firstKey).takeIf { it >= 0 } ?: first.coerceIn(0, listed.lastIndex), top)
         else if (!inSight) listLayout.scrollToPositionWithOffset(maxOf(0, listed.indexOf(current)), ctx.tvPx(116f))
         // (the remote: a touch has no focus to keep)
         if (toCurrent || focused != null) listView.doOnNextLayout { it.post { focusList(if (toCurrent) current else focused!!) } }
     }
 
-    private fun closeList() {
+    internal fun closeList() {
+        val focused = listShown && listView.hasFocus()
         listBox?.visibility = View.GONE
         listBack.isEnabled = false
+        // the remote back on the play button, as before the list: Enter pauses, Up and Down change the channel
+        if (focused) activity.overlayDelegate.focusPlayPause()
     }
 
     /** as wide as a phone at most, some of the video left beside it to touch; clear of the bars and the cutout */
@@ -873,8 +881,8 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
             KeyEvent.KEYCODE_DEL -> return down && backspace()
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
                 if (typed.isNotEmpty()) { if (down) commit(); return true }
-                // the banner too, with the player's controls
-                if (down && !bannerShown && !listShown) { bind(); showBanner(true) }
+                // the banner too, with the player's controls (after the key: before Android 9 its first button took it)
+                if (down && !bannerShown && !listShown) root.post { if (active() && !listShown) { bind(); showBanner(true) } }
                 return false
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {

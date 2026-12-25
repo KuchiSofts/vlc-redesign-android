@@ -212,6 +212,7 @@ import org.videolan.vlc.gui.helpers.PlayerOptionsDelegate
 import org.videolan.vlc.gui.helpers.UiTools
 import org.videolan.vlc.gui.helpers.UiTools.addToPlaylist
 import org.videolan.vlc.gui.helpers.UiTools.showPinIfNeeded
+import org.videolan.vlc.gui.livetv.TvPlayerHook
 import org.videolan.vlc.gui.helpers.hf.StoragePermissionsDelegate
 import org.videolan.vlc.interfaces.IPlaybackSettingsController
 import org.videolan.vlc.media.NO_LENGTH_PROGRESS_MAX
@@ -1950,9 +1951,14 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     }
 
     override fun showAdvancedOptions() {
+        TvPlayerHook.closeList(this)
         ensureOptionsDelegate()
         optionsDelegate?.show()
         overlayDelegate.hideOverlay(fromUser = false, forceTalkback = true)
+    }
+
+    internal fun hideAdvancedOptions() {
+        if (isOptionsListShowing) optionsDelegate?.hide()
     }
 
     /** A step of the volume from the TV layout's bar (up and down on its volume) */
