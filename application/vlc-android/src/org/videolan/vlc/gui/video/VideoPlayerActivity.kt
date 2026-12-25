@@ -917,7 +917,8 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         val mw = service?.currentMediaWrapper
         if (mw == null || !AndroidDevices.pipAllowed || !isStarted()) return false
 
-        val forceLegacy = Settings.getInstance(this).getBoolean(POPUP_FORCE_LEGACY, false)
+        // (never the app's own window on a TV: a remote can't reach it)
+        val forceLegacy = !AndroidDevices.isAndroidTv && Settings.getInstance(this).getBoolean(POPUP_FORCE_LEGACY, false)
         if (AndroidDevices.hasPiP && !forceLegacy) {
             if (!AndroidUtil.isOOrLater) {
                 enterPictureInPictureMode()
@@ -941,9 +942,10 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 pipOpening = true
                 return true
             }
-            // the system's window is off for the app, and so is the app's own one (none on a TV: a remote can't reach it)
+            // the system's window is off for the app, and so is the app's own one
             if (AndroidDevices.isAndroidTv || !Permissions.canDrawOverlays(this) && !Permissions.isPiPAllowed(this)) {
-                Permissions.checkPiPPermission(this)
+                if (Permissions.isPiPAllowed(this)) UiTools.snacker(this, R.string.unknown_error)
+                else Permissions.checkPiPPermission(this)
                 return false
             }
         }
