@@ -105,6 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -1078,7 +1079,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         cleanUI()
         stopPlayback()
         service?.playlistManager?.videoStatsOn?.postValue(false)
-        if (isInteractive && !isPlayingPopup)
+        if ((isInteractive || isFinishing) && !isPlayingPopup)
             service?.isInPiPMode?.value = false
 
         if (savedTime != -1L) settings.putSingle(VIDEO_RESUME_TIME, savedTime)
@@ -2697,6 +2698,14 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         pipOpening = false
         service?.isInPiPMode?.value = isInPictureInPictureMode
         service?.mediaplayer?.updateVideoSurfaces()
+        // its small window was closed (not made full again): no stopped player stays behind, the next video would open in it
+        // (a moment later: made full from a stopped state, it is told so before it starts)
+        if (!isInPictureInPictureMode) lifecycleScope.launch {
+            delay(300)
+            if (isFinishing || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+            // (a cast goes on: the end of a task may stop it)
+            if (PlaybackService.hasRenderer()) finish() else finishAndRemoveTask()
+        }
     }
 
     internal fun sendMouseEvent(action: Int, x: Int, y: Int) {

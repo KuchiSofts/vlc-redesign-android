@@ -413,7 +413,7 @@ class TvPlayerOverlay(private val activity: VideoPlayerActivity) {
         val around = bHead.paddingLeft + bHead.paddingRight + logo + ctx.tvPx(12f) + number + star + listButton
         val name = bName.paint.measureText(bName.text.toString()).toInt() + ctx.tvPx(2f)
         val headW = if (narrow) ViewGroup.LayoutParams.MATCH_PARENT else (around + name).coerceIn(ctx.tvPx(260f), maxOf(ctx.tvPx(260f), w / 3))
-        val cut = androidx.core.view.ViewCompat.getRootWindowInsets(root)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+        val cut = androidx.core.view.ViewCompat.getRootWindowInsets(root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.navigationBars())
         val pad = ctx.tvPx(if (narrow) 4f else 24f)
         val left = pad + (cut?.left ?: 0)
         val right = pad + (cut?.right ?: 0)
