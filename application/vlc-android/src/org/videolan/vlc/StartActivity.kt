@@ -81,6 +81,8 @@ import org.videolan.vlc.gui.video.VideoPlayerActivity
 import org.videolan.vlc.media.MediaUtils
 import org.videolan.vlc.util.FileUtils
 import org.videolan.vlc.util.Permissions
+import org.videolan.vlc.util.isNetworkScheme
+import org.videolan.vlc.util.isPrivateFile
 import org.videolan.vlc.util.Util
 import org.videolan.vlc.util.checkWatchNextId
 import videolan.org.commontools.TV_CHANNEL_PATH_APP
@@ -91,7 +93,6 @@ import videolan.org.commontools.TV_CHANNEL_SCHEME
 private const val SEND_CRASH_RESULT = 0
 private const val PROPAGATE_RESULT = 1
 private const val TAG = "VLC/StartActivity"
-private val NETWORK_SCHEMES = setOf("http", "https", "rtsp", "rtsps", "rtmp", "rtmps", "rtp", "udp", "mms", "mmsh", "srt", "ftp", "ftps", "sftp", "smb", "nfs")
 class StartActivity : FragmentActivity() {
 
     private val idFromShortcut: Int
@@ -180,6 +181,10 @@ class StartActivity : FragmentActivity() {
             val cd = intent.clipData
             val item = if (cd != null && cd.itemCount > 0) cd.getItemAt(0) else null
             val rawUri: Uri? = item?.uri ?: intent.parcelable<Uri>(Intent.EXTRA_STREAM)
+            if ((rawUri ?: item?.text?.toString()?.toUri())?.isPrivateFile(this) == true) {
+                finish()
+                return
+            }
             if (rawUri != null) {
                 // try to get a mime type, amaze doesn't seem to share a video with it
                 val mimeType: String? = intent.type
@@ -347,6 +352,10 @@ class StartActivity : FragmentActivity() {
     }
 
     private fun startPlaybackFromApp(intent: Intent) = lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (intent.data?.isPrivateFile(this@StartActivity) == true) {
+            finish()
+            return@launch
+        }
         // workaround for a Android 9 bug
         // https://issuetracker.google.com/issues/113122354
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P && !awaitAppIsForegroung()) {
@@ -361,7 +370,7 @@ class StartActivity : FragmentActivity() {
         // If not should check for permission, and ask them if we don't have them
         // A stream from the network reads nothing of the device's storage: no question about it
         if ((intent.data != null && intent.data!!.scheme == "content" && FileUtils.getUri(intent.data) != null)
-            || intent.data?.scheme?.lowercase() in NETWORK_SCHEMES
+            || intent.data?.scheme.isNetworkScheme()
             || (Permissions.canReadStorage(applicationContext) || getStoragePermission())) when {
             intent.type?.startsWith("video") == true -> try {
                 startActivityForResult(intent.setClass(this@StartActivity, VideoPlayerActivity::class.java).apply { putExtra(VideoPlayerActivity.FROM_EXTERNAL, true) }, PROPAGATE_RESULT, Util.getFullScreenBundle())

@@ -88,6 +88,8 @@ private const val ID_SORT_QUEUE = 109L
 private const val ID_ADD_FILES = 110L
 /** VLC Redesign: the song's lyrics (RdLyricsSheet), as the desktop's music view */
 private const val ID_LYRICS = 111L
+/** VLC Redesign, Live TV: the list of the channels over the one playing */
+private const val ID_TV_CHANNELS = 112L
 @SuppressLint("ShowToast")
 class PlayerOptionsDelegate(val activity: FragmentActivity, val service: PlaybackService, private val showABReapeat:Boolean = true)  {
 
@@ -111,6 +113,7 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
     fun setup() {
         if (!this::recyclerview.isInitialized || PlayerController.playbackState == PlaybackStateCompat.STATE_STOPPED) return
         val options = mutableListOf<PlayerOption>()
+        if (org.videolan.vlc.gui.livetv.TvPlayerHook.hasList(activity)) options.add(PlayerOption(ID_TV_CHANNELS, R.drawable.rd_ic_list, res.getString(R.string.rd_tv_channels)))
         if (video) options.add(PlayerOption(ID_LOCK_PLAYER, R.drawable.ic_lock_player, res.getString(R.string.lock)))
         options.add(PlayerOption(ID_SLEEP, R.drawable.ic_sleep, res.getString(R.string.sleep_title)))
         if (!isChromecast) options.add(PlayerOption(ID_PLAYBACK_SPEED, R.drawable.ic_speed, res.getString(R.string.playback_speed)))
@@ -248,10 +251,10 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
             return
         }
         // Settings › Video › Recording › Save recordings to: Movies (as before), Download, or the app's own folder
-        val own = java.io.File(activity.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: activity.filesDir, "VLC Recordings")
+        val own = org.videolan.vlc.util.ownRecordingsDir(activity)
         val place = org.videolan.tools.Settings.getInstance(activity).getString("rd_record_dir", "movies")
         val shared = if (place == "app") null else java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
-                if (place == "downloads") android.os.Environment.DIRECTORY_DOWNLOADS else android.os.Environment.DIRECTORY_MOVIES), "VLC Recordings")
+                if (place == "downloads") android.os.Environment.DIRECTORY_DOWNLOADS else android.os.Environment.DIRECTORY_MOVIES), org.videolan.vlc.util.RECORDINGS_FOLDER)
         val dir = if (shared != null && (shared.isDirectory || shared.mkdirs()) && shared.canWrite()) shared
                 else own.apply { mkdirs() }
         val ok = mp.record(dir.absolutePath)
@@ -319,6 +322,10 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
                 hide()
                 org.videolan.vlc.gui.audio.RdLyricsSheet.show(activity.supportFragmentManager)
             }
+            ID_TV_CHANNELS -> {
+                hide()
+                org.videolan.vlc.gui.livetv.TvPlayerHook.openList(activity)
+            }
             ID_SLEEP -> {
                 showFragment(ID_SLEEP)
             }
@@ -329,11 +336,13 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
                 }
             }
             ID_POPUP_VIDEO -> {
-                (activity as VideoPlayerActivity).switchToPopup()
-                val startMain = Intent(Intent.ACTION_MAIN)
-                startMain.addCategory(Intent.CATEGORY_HOME)
-                startMain.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(startMain)
+                // (no small window: the video stays, going home would stop it)
+                if ((activity as VideoPlayerActivity).switchToPopup()) {
+                    val startMain = Intent(Intent.ACTION_MAIN)
+                    startMain.addCategory(Intent.CATEGORY_HOME)
+                    startMain.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    activity.startActivity(startMain)
+                }
                 hide()
             }
             ID_REPEAT -> setRepeatMode()

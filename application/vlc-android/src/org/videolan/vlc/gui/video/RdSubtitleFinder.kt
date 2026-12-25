@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.videolan.tools.Settings
 import org.videolan.vlc.util.OnlineSubtitles
 import org.videolan.vlc.util.OnlineSubtitles.Problem
 
@@ -80,8 +79,7 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         return state
     }
 
-    /** whether the services are asked by themselves (Settings › Subtitles, the welcome's privacy step) */
-    fun searchesByItself() = Settings.getInstance(activity).getBoolean(OnlineSubtitles.KEY_AUTO, false)
+    fun searchesByItself() = OnlineSubtitles.searchesByItself(activity)
 
     fun busy() = state == State.IDENTIFYING || state == State.SEARCHING
 
@@ -104,11 +102,11 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         job = activity.lifecycleScope.launch {
             val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }.also { media = it }
             val found = match ?: withContext(Dispatchers.IO) { OnlineSubtitles.identify(ctx, m) }
-            if (uri != forUri) return@launch
+            if (follow() != forUri) return@launch
             state = State.SEARCHING
             changed()
             val out = OnlineSubtitles.search(ctx, m, found)
-            if (uri != forUri) return@launch
+            if (follow() != forUri) return@launch
             show(out)
         }
     }
@@ -144,15 +142,19 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
 
     /** the title chosen: kept for the file, the services asked for it */
     fun useTitle(index: Int) {
+        // (first: another video by now forgets the titles found for the one before)
+        val forUri = follow() ?: return
         val match = titleResults.getOrNull(index)?.first ?: return
         val ctx = activity.applicationContext
         titleResults = emptyList()
         titleNotFound = null
-        val forUri = follow() ?: return
         val mw = activity.service?.currentMediaWrapper ?: return
         activity.lifecycleScope.launch {
-            val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }.also { media = it }
+            val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }
             OnlineSubtitles.rememberMatch(ctx, m, match)
+            // (another video by now: this media isn't its own)
+            if (follow() != forUri) return@launch
+            media = m
             search(match)
         }
     }
@@ -170,8 +172,9 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
         changed()
         activity.lifecycleScope.launch {
             val (file, problem) = OnlineSubtitles.download(ctx, result, m)
+            // (another video by now: the subtitle isn't its own)
+            if (follow() != forUri) return@launch
             loadingId = null
-            if (uri != forUri) return@launch
             if (file == null) {
                 changed()
                 done(problem ?: Problem.Unpack)

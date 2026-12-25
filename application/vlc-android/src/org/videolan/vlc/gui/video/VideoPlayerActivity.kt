@@ -105,6 +105,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -212,6 +213,7 @@ import org.videolan.vlc.gui.helpers.PlayerOptionsDelegate
 import org.videolan.vlc.gui.helpers.UiTools
 import org.videolan.vlc.gui.helpers.UiTools.addToPlaylist
 import org.videolan.vlc.gui.helpers.UiTools.showPinIfNeeded
+import org.videolan.vlc.gui.livetv.TvPlayerHook
 import org.videolan.vlc.gui.helpers.hf.StoragePermissionsDelegate
 import org.videolan.vlc.interfaces.IPlaybackSettingsController
 import org.videolan.vlc.media.NO_LENGTH_PROGRESS_MAX
@@ -238,6 +240,7 @@ import org.videolan.vlc.util.IDialogManager
 import org.videolan.vlc.util.LocaleUtil
 import org.videolan.vlc.util.LocaleUtil.localeEquivalent
 import org.videolan.vlc.util.Permissions
+import org.videolan.vlc.util.isPrivateFile
 import org.videolan.vlc.util.Util
 import org.videolan.vlc.util.hasNotch
 import org.videolan.vlc.util.isTalkbackIsEnabled
@@ -312,6 +315,8 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
      */
     private var switchingView: Boolean = false
     private var switchToPopup: Boolean = false
+    /** the system's small window was asked for and is opening ([isInPictureInPictureMode] says it only once it is open) */
+    private var pipOpening = false
 
     //Volume
     internal lateinit var audiomanager: AudioManager
@@ -809,6 +814,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     override fun onResume() {
         overridePendingTransition(0, 0)
         super.onResume()
+        pipOpening = false
         isShowingDialog = false
         waitingForPin = false
 
@@ -834,9 +840,9 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                         ?: return@run
             }
             var uri: Uri? = if (intent.hasExtra(PLAY_EXTRA_ITEM_LOCATION)) {
-                intent.extras?.parcelable<Parcelable>(PLAY_EXTRA_ITEM_LOCATION) as Uri?
+                intent.extras?.parcelable<Uri>(PLAY_EXTRA_ITEM_LOCATION)
             } else intent.data
-            if (uri == null || uri == videoUri) return
+            if (uri == null || uri == videoUri || uri.isPrivateFile(this@VideoPlayerActivity)) return
             if ("file" == uri.scheme && uri.path?.startsWith("/sdcard") == true) {
                 val convertedUri = FileUtils.convertLocalUri(uri)
                 if (convertedUri == videoUri) return
@@ -877,7 +883,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
     @TargetApi(Build.VERSION_CODES.O)
     override fun onUserLeaveHint() {
-        if (!isInPictureInPictureMode && displayManager.isPrimary && !isShowingDialog &&
+        if (!isFinishing && !isInPictureInPictureMode && displayManager.isPrimary && !isShowingDialog &&
                 "2" == settings.getString(KEY_VIDEO_APP_SWITCH, "0") && isInteractive && service?.hasRenderer() == false)
             switchToPopup()
     }
@@ -891,52 +897,74 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         val mediaList = service?.playlistManager?.getMediaList() ?: savedMediaList
         val mediaIndex = service?.playlistManager?.currentIndex ?: savedMediaIndex
         if (mediaList != null) {
-            outState.putParcelableArrayList(KEY_MEDIA_LIST, ArrayList(mediaList))
-            outState.putInt(KEY_MEDIA_INDEX, mediaIndex)
+            val (list, index) = rdQueueToSave(mediaList, mediaIndex)
+            outState.putParcelableArrayList(KEY_MEDIA_LIST, ArrayList(list))
+            outState.putInt(KEY_MEDIA_INDEX, index)
             savedMediaList = null
         }
         videoUri = null
         outState.putBoolean(KEY_LIST, overlayDelegate.hasPlaylist)
     }
 
+    /** the video in a small window: the system's, else the app's own one; false when none opened (the user is told why) */
     @TargetApi(Build.VERSION_CODES.O)
-    fun switchToPopup() {
-        if (isBenchmark) return
+    fun switchToPopup(): Boolean {
+        if (isBenchmark) return false
+        // (the menu opened it and went home, which asks for it again: the app's own window would close it)
+        if (pipOpening) return true
         optionsDelegate?.hide()
         //look for dialogs and close them
         supportFragmentManager.fragments.forEach { (it as? DialogFragment)?.dismiss() }
         val mw = service?.currentMediaWrapper
-        if (mw == null || !AndroidDevices.pipAllowed || !isStarted()) return
+        if (mw == null || !AndroidDevices.pipAllowed || !isStarted()) return false
 
-        val forceLegacy = Settings.getInstance(this).getBoolean(POPUP_FORCE_LEGACY, false)
+        // (never the app's own window on a TV: a remote can't reach it)
+        val forceLegacy = !AndroidDevices.isAndroidTv && Settings.getInstance(this).getBoolean(POPUP_FORCE_LEGACY, false)
         if (AndroidDevices.hasPiP && !forceLegacy) {
-            Permissions.checkPiPPermission(this)
-            if (AndroidUtil.isOOrLater)
-                try {
-                    val track = service?.playlistManager?.player?.mediaplayer?.getSelectedVideoTrack()
-                            ?: return
-                    val width = track.getWidth()
-                    val height = track.getHeight()
-                    val paramBuilder = PictureInPictureParams.Builder()
-                    if (width != 0 && height != 0 && (width.toFloat() / height.toFloat()) in 0.418410f..2.39f)
-                        paramBuilder.setAspectRatio(Rational(width, height))
-                    paramBuilder.setActions(listOf())
-                    service?.updateWidgetState()
-                    enterPictureInPictureMode(paramBuilder.build())
-                } catch (e: IllegalArgumentException) { // Fallback with default parameters
-                    Log.w(TAG, e.message, e)
-                    enterPictureInPictureMode()
-                }
-            else enterPictureInPictureMode()
-        } else {
-            if (Permissions.canDrawOverlays(this)) {
-                switchingView = true
-                switchToPopup = true
-                if (service?.isPlaying != true) mw.addFlags(MediaWrapper.MEDIA_PAUSED)
-                cleanUI()
-                exitOK()
-            } else Permissions.checkDrawOverlaysPermission(this)
+            if (!AndroidUtil.isOOrLater) {
+                enterPictureInPictureMode()
+                pipOpening = true
+                return true
+            }
+            val track = service?.playlistManager?.player?.mediaplayer?.getSelectedVideoTrack()
+            if (track == null) {
+                UiTools.snacker(this, R.string.no_video)
+                return false
+            }
+            val width = track.getWidth()
+            val height = track.getHeight()
+            val paramBuilder = PictureInPictureParams.Builder()
+            if (width != 0 && height != 0 && (width.toFloat() / height.toFloat()) in 0.418410f..2.39f)
+                paramBuilder.setAspectRatio(Rational(width, height))
+            paramBuilder.setActions(listOf())
+            service?.updateWidgetState()
+            // (refused with these parameters: once more with the default ones)
+            if (startPiP(paramBuilder.build()) || startPiP(PictureInPictureParams.Builder().build())) {
+                pipOpening = true
+                return true
+            }
+            // the system's window is off for the app, and so is the app's own one
+            if (AndroidDevices.isAndroidTv || !Permissions.canDrawOverlays(this) && !Permissions.isPiPAllowed(this)) {
+                if (Permissions.isPiPAllowed(this)) UiTools.snacker(this, R.string.unknown_error)
+                else Permissions.checkPiPPermission(this)
+                return false
+            }
         }
+        if (Permissions.checkDrawOverlaysPermission(this)) return false
+        switchingView = true
+        switchToPopup = true
+        if (service?.isPlaying != true) mw.addFlags(MediaWrapper.MEDIA_PAUSED)
+        cleanUI()
+        exitOK()
+        return true
+    }
+
+    @TargetApi(Build.VERSION_CODES.O)
+    private fun startPiP(params: PictureInPictureParams) = try {
+        enterPictureInPictureMode(params)
+    } catch (e: RuntimeException) { // wrong parameters, or no small window on this device after all
+        Log.w(TAG, e.message, e)
+        false
     }
 
     override fun onVisibleBehindCanceled() {
@@ -1051,7 +1079,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         cleanUI()
         stopPlayback()
         service?.playlistManager?.videoStatsOn?.postValue(false)
-        if (isInteractive && !isPlayingPopup)
+        if ((isInteractive || isFinishing) && !isPlayingPopup)
             service?.isInPiPMode?.value = false
 
         if (savedTime != -1L) settings.putSingle(VIDEO_RESUME_TIME, savedTime)
@@ -1926,9 +1954,14 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     }
 
     override fun showAdvancedOptions() {
+        TvPlayerHook.closeList(this)
         ensureOptionsDelegate()
         optionsDelegate?.show()
         overlayDelegate.hideOverlay(fromUser = false, forceTalkback = true)
+    }
+
+    internal fun hideAdvancedOptions() {
+        if (isOptionsListShowing) optionsDelegate?.hide()
     }
 
     /** A step of the volume from the TV layout's bar (up and down on its volume) */
@@ -2342,7 +2375,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         val ctx = applicationContext
         // (the search by itself only when the user said so; a subtitles folder's file of the user's language is read
         // whatever the switch: nothing goes online for it)
-        val auto = Settings.getInstance(ctx).getBoolean(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, true)
+        val auto = org.videolan.vlc.util.OnlineSubtitles.searchesByItself(ctx)
         // Settings › Subtitles › Enable subtitles off: a video starts without any, none is looked for by itself
         if (!Settings.getInstance(ctx).getBoolean(KEY_RD_SPU, true)) return
         val mw = service?.currentMediaWrapper ?: return
@@ -2662,8 +2695,17 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        pipOpening = false
         service?.isInPiPMode?.value = isInPictureInPictureMode
         service?.mediaplayer?.updateVideoSurfaces()
+        // its small window was closed (not made full again): no stopped player stays behind, the next video would open in it
+        // (a moment later: made full from a stopped state, it is told so before it starts)
+        if (!isInPictureInPictureMode) lifecycleScope.launch {
+            delay(300)
+            if (isFinishing || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+            // (a cast goes on: the end of a task may stop it)
+            if (PlaybackService.hasRenderer()) finish() else finishAndRemoveTask()
+        }
     }
 
     internal fun sendMouseEvent(action: Int, x: Int, y: Int) {
@@ -3072,11 +3114,12 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 } catch (e: IllegalStateException) {
                     ""
                 }
-                videoUri = if (translatedPath.isNotEmpty()) translatedPath.toUri() else it
+                val opened = if (translatedPath.isNotEmpty()) translatedPath.toUri() else it
+                if (!opened.isPrivateFile(this)) videoUri = opened
             }
             if (extras != null) {
                 if (intent.hasExtra(PLAY_EXTRA_ITEM_LOCATION)) {
-                    videoUri = extras.parcelable(PLAY_EXTRA_ITEM_LOCATION)
+                    videoUri = extras.parcelable<Uri>(PLAY_EXTRA_ITEM_LOCATION)?.takeUnless { it.isPrivateFile(this) }
                     intent.removeExtra(PLAY_EXTRA_ITEM_LOCATION)
                 }
                 fromStart = fromStart or extras.getBoolean(PLAY_EXTRA_FROM_START, false)
@@ -3090,7 +3133,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 }
                 positionInPlaylist = extras.getInt(PLAY_EXTRA_OPENED_POSITION, -1)
 
-                subtitlesExtraPath = extras.getString(PLAY_EXTRA_SUBTITLES_LOCATION)
+                subtitlesExtraPath = extras.getString(PLAY_EXTRA_SUBTITLES_LOCATION)?.takeUnless { java.io.File(it).isPrivateFile(this) }
                 subtitlesExtraPath?.takeIf { it.isNotEmpty() }?.let { path -> lifecycleScope.launch { service.addSubtitleTrackAsync(Uri.fromFile(java.io.File(path)), true) } }
                 if (intent.hasExtra(PLAY_EXTRA_ITEM_TITLE))
                     itemTitle = extras.getString(PLAY_EXTRA_ITEM_TITLE)
@@ -3620,6 +3663,14 @@ fun setConstraintPercent(view: Guideline, percent: Float) {
 fun setProgressMax(view: SeekBar, length: Long) {
     view.max =  if (length == 0L) NO_LENGTH_PROGRESS_MAX else length.toInt()
 }
+
+/**
+ * VLC Redesign: the queue kept while the system closes the player: a very long one is over what Android takes (1 MB
+ * for everything the app keeps) and closed the app, so only the video playing is kept of it.
+ * shortcut: counts items, not bytes; measure the parcel if a queue of 100 ever turns out too large
+ */
+internal fun <T> rdQueueToSave(queue: List<T>, index: Int, max: Int = 100): Pair<List<T>, Int> =
+    if (queue.size <= max) Pair(queue, index) else Pair(listOf(queue[index.coerceIn(queue.indices)]), 0)
 
 /** VLC Redesign, Settings > Subtitles > Enable subtitles (the desktop's spu): off, a video starts without subtitles */
 const val KEY_RD_SPU = "rd_spu"

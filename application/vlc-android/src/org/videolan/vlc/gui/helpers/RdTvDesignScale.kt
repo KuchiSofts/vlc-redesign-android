@@ -22,6 +22,7 @@ import org.videolan.tools.Settings
 import org.videolan.tools.KEY_RD_INTERFACE_SCALE
 import org.videolan.tools.rdDensityOverride
 import org.videolan.tools.rdPageScale
+import org.videolan.tools.withConfiguration
 import kotlin.math.roundToInt
 
 /** The design's page across, in px: 1 dp each at the TV's scale. */
@@ -110,19 +111,19 @@ fun Context.rdTvDesignScale(): Context {
     val designDpi = (DisplayMetrics.DENSITY_DEFAULT * longSide / DESIGN_WIDTH).coerceAtLeast(DisplayMetrics.DENSITY_LOW / 2)
     val percent = rdInterfaceScale()
     val dpi = (designDpi * percent / 100).coerceAtLeast(DisplayMetrics.DENSITY_LOW / 2)
-    val config = Configuration(resources.configuration)
     val (windowWidth, windowHeight) = rdWindowSize()
-    config.densityDpi = dpi
-    // the TV layout is the design's dark pages whatever the system says: its resources (texts, panels) are the
-    // night ones from the start
-    config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
-    config.screenWidthDp = windowWidth * DisplayMetrics.DENSITY_DEFAULT / designDpi
-    config.screenHeightDp = windowHeight * DisplayMetrics.DENSITY_DEFAULT / designDpi
-    config.smallestScreenWidthDp = shortSide * DisplayMetrics.DENSITY_DEFAULT / designDpi
     // the sizes computed in code (Int.dp) at the same scale as the resources
     rdDensityOverride = dpi.toFloat() / DisplayMetrics.DENSITY_DEFAULT
     rdPageScale = dpi.toFloat() / designDpi
-    return createConfigurationContext(config)
+    return withConfiguration {
+        densityDpi = dpi
+        // the TV layout is the design's dark pages whatever the system says: its resources (texts, panels) are the
+        // night ones from the start
+        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        screenWidthDp = windowWidth * DisplayMetrics.DENSITY_DEFAULT / designDpi
+        screenHeightDp = windowHeight * DisplayMetrics.DENSITY_DEFAULT / designDpi
+        smallestScreenWidthDp = shortSide * DisplayMetrics.DENSITY_DEFAULT / designDpi
+    }
 }
 
 /**

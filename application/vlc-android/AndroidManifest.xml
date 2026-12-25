@@ -1145,7 +1145,7 @@
         <activity
             android:name=".gui.video.benchmark.BenchActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleInstance"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.VLC.Player"

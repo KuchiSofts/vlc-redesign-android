@@ -64,6 +64,7 @@ import org.videolan.vlc.gui.helpers.MediaComparators
 import org.videolan.vlc.media.MediaSessionBrowser
 import org.videolan.vlc.media.PlaylistManager
 import org.videolan.vlc.util.Permissions.canCheckBluetoothDevices
+import org.videolan.vlc.util.isPrivateFile
 import org.videolan.vlc.util.TextUtils
 import org.videolan.vlc.util.VoiceSearchParams
 import org.videolan.vlc.util.awaitMedialibraryStarted
@@ -384,7 +385,9 @@ internal class MediaSessionCallback(private val playbackService: PlaybackService
         }
     }
 
-    override fun onPlayFromUri(uri: Uri?, extras: Bundle?) = playbackService.loadUri(uri)
+    override fun onPlayFromUri(uri: Uri?, extras: Bundle?) {
+        if (uri?.isPrivateFile(playbackService) != true) playbackService.loadUri(uri)
+    }
 
     override fun onPlayFromSearch(query: String?, extras: Bundle?) {
         val playbackState = PlaybackStateCompat.Builder()

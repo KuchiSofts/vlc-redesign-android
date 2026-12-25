@@ -34,7 +34,7 @@
             android:persistent="true"
             android:title="@string/rd_os_second" />
         <CheckBoxPreference
-            android:defaultValue="true"
+            android:defaultValue="false"
             android:key="rd_sub_online_auto"
             android:summary="@string/rd_os_auto_help"
             android:title="@string/rd_os_auto_settings" />

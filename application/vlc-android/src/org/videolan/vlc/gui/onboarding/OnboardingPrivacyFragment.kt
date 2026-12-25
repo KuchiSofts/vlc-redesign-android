@@ -44,10 +44,9 @@ class OnboardingPrivacyFragment : OnboardingFragment() {
         row(rows, getString(R.string.rd_tv_addon), getString(R.string.rd_tv_addon_help), settings.getBoolean(org.videolan.vlc.livetv.KEY_IPTV_ENABLED, true)) {
             settings.putSingle(org.videolan.vlc.livetv.KEY_IPTV_ENABLED, it)
         }
-        // subtitles found online when a video has none in the user's languages (OnlineSubtitles): on, as the
-        // desktop's welcome offers it; asked here, so it searches by itself only for those who saw this step
-        if (!settings.contains(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO)) settings.putSingle(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, true)
-        row(rows, getString(R.string.rd_os_auto), getString(R.string.rd_os_auto_help), settings.getBoolean(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, true)) {
+        // subtitles found online when a video has none in the user's languages (OnlineSubtitles): off until it is
+        // turned on here or in Settings, nothing is searched online without a yes
+        row(rows, getString(R.string.rd_os_auto), getString(R.string.rd_os_auto_help), org.videolan.vlc.util.OnlineSubtitles.searchesByItself(requireContext())) {
             settings.putSingle(org.videolan.vlc.util.OnlineSubtitles.KEY_AUTO, it)
         }
         // VLC Redesign's releases on GitHub, once a day (RdUpdateCheck)

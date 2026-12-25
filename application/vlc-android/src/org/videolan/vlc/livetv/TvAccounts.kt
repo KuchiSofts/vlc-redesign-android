@@ -37,7 +37,10 @@ class TvAccount(
     var token: String = "",
     var userId: String = "",
     var tokenUntil: Long = 0,
-)
+) {
+    /** the same server and the same sign-in: a token of one is good for the other */
+    fun sameLogin(o: TvAccount) = address == o.address && username == o.username && password == o.password && pin == o.pin && key == o.key && code == o.code
+}
 
 enum class TvCheckState { SIGNED_IN, WORKS, WRONG, REFUSED, NO_ANSWER, BUSY, CODE }
 

@@ -62,6 +62,17 @@ data class TvState(
     val languages: Set<String> = emptySet(),
 ) {
     val byKey: Map<String, TvChannel> by lazy { channels.associateBy { it.key } }
+
+    /**
+     * The channels up and down go through while [key] plays: the list it was chosen in ([chosen], keys), or every
+     * one when it is not in it (a channel among the channels, a station among the stations; [adult]: those too).
+     */
+    fun zapList(key: String, chosen: List<String>, adult: Boolean): List<TvChannel> {
+        val list = chosen.mapNotNull { byKey[it] }
+        if (list.any { it.key == key }) return list
+        val radio = byKey[key]?.channel?.radio == true
+        return channels.filter { it.channel.radio == radio && (adult || !it.channel.adult) }
+    }
 }
 
 object LiveTv {
@@ -280,7 +291,7 @@ object LiveTv {
             Log.i(TAG, "${twice.size} sources added twice were let go")
             saveConfig()
             for (id in twice) sourceDir(id).deleteRecursively()
-        } else if (clear) guarded { saveConfig() } // (links an older version kept as they are; no room for it: the next start)
+        } else if (clear) saveConfig() // (links an older version kept as they are; no room for it: the next start)
     }
 
     /** the sources are read (a source added or changed goes in the list at once, before the worker gets to it) */
@@ -289,7 +300,8 @@ object LiveTv {
     /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
     private fun holdsLogin(address: String) = '@' in address || '?' in address
 
-    private fun saveConfig() = synchronized(configFile) { writeConfig() }
+    /** (a full storage must not close the app, whichever thread saves: the file of before stays) */
+    private fun saveConfig() = guarded { synchronized(configFile) { writeConfig() } }
 
     /** (one writer at a time: the interface's thread and the worker both save) */
     private val configFile = Any()
@@ -374,8 +386,9 @@ object LiveTv {
                         if (config.key.isEmpty()) config.key = old.key
                         if (config.code.isEmpty()) config.code = old.code
                         // a sign-in of another account, or another server: its token let go
-                        if (config.server != old.server || config.username != old.username || config.password != old.password || config.key != old.key) {
-                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
+                        // (but not the one its own sign-in just gave it)
+                        if (!config.account().sameLogin(old.account())) {
+                            if (config.token == old.token) { config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token") }
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
@@ -660,7 +673,8 @@ object LiveTv {
     private fun loadAccount(cfg: SourceConfig, download: Boolean, st: SourceState, dir: File): Boolean {
         val json = accountIsJson(cfg)
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
-        val auth = TvAccounts.authOf(cfg.accountType, cfg.account())
+        val asked = cfg.account()
+        val auth = TvAccounts.authOf(cfg.accountType, asked)
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
@@ -671,7 +685,8 @@ object LiveTv {
                 // its token (Jellyfin, Emby, NextPVR's session, HDHomeRun's DeviceAuth, Schedules Direct's)
                 if (loaded.token.isNotEmpty() && (loaded.token != cfg.token || loaded.userId != cfg.userId)) {
                     synchronized(lock) {
-                        sources.firstOrNull { it.id == cfg.id }?.let {
+                        // (edited meanwhile: the token is the old account's)
+                        sources.firstOrNull { it.id == cfg.id && it.account().sameLogin(asked) }?.let {
                             it.token = loaded.token; it.userId = loaded.userId.ifEmpty { it.userId }
                             if (loaded.tokenUntil > 0) it.tokenUntil = loaded.tokenUntil
                         }
@@ -1157,7 +1172,7 @@ object LiveTv {
         // a token it took (Schedules Direct's lasts a day)
         if (a.token.isNotEmpty() && a.token != s.token) {
             synchronized(lock) {
-                sources.firstOrNull { it.id == sourceId }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
+                sources.firstOrNull { it.id == sourceId && it.account().sameLogin(s.account()) }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
             }
             saveConfig()
         }
@@ -1179,15 +1194,17 @@ object LiveTv {
                 if (a.key.isEmpty()) a.key = kept.key
                 if (a.code.isEmpty()) a.code = kept.code
             }
+            // (an account being edited, its server or login another one than the one kept: the token is for the form)
+            val forKept = kept != null && a.sameLogin(kept.account())
             val r = try { TvAccounts.check(config.accountType, a, progress, cancel) } catch (e: Throwable) {
                 Log.w(TAG, "a sign-in failed: ${e.javaClass.simpleName}")
                 TvCheck(TvCheckState.NO_ANSWER)
             }
             synchronized(lock) {
                 states[id]?.let { it.checking = false; it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED }
-                if (r.token.isNotEmpty()) sources.firstOrNull { it.id == id }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
+                if (forKept && r.token.isNotEmpty()) sources.firstOrNull { it.id == id && it.account().sameLogin(kept!!.account()) }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
             }
-            if (id.isNotEmpty() && r.token.isNotEmpty()) post { saveConfig() }
+            if (forKept && r.token.isNotEmpty()) post { saveConfig() }
             publish()
             done(r)
         }.start()

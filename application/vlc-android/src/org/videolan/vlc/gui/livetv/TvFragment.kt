@@ -308,7 +308,6 @@ class TvFragment : BaseFragment(), Filterable {
         view = v
         requireContext().getSharedPreferences("livetv", 0).edit { putString("view", v) }
         refresh()
-        if (v == "movies" || v == "series") loadLibrary()
         activity?.invalidateOptionsMenu()
     }
 
@@ -353,6 +352,7 @@ class TvFragment : BaseFragment(), Filterable {
         openDialog?.dismiss()
         openDialog = null
         listKey = null
+        libraryKind = ""
         super.onDestroyView()
     }
 
@@ -462,7 +462,7 @@ class TvFragment : BaseFragment(), Filterable {
             // (once the new rows are laid out)
             if (heldAt >= 0 && list.isNotEmpty()) rows.doOnNextLayout {
                 rows.post {
-                    if (isAdded && !rows.hasFocus() && !rows.isInTouchMode) {
+                    if (isAdded && shown.isNotEmpty() && !rows.hasFocus() && !rows.isInTouchMode) {
                         val at = heldAt.coerceIn(0, shown.size - 1)
                         (rows.layoutManager?.findViewByPosition(at) ?: rows.getChildAt(0))?.requestFocus()
                     }
@@ -514,6 +514,8 @@ class TvFragment : BaseFragment(), Filterable {
             else -> getString(R.string.rd_tv_no_channels)
         }
         emptyList.visibility = if (hasSources && view == "channels" && list.isEmpty()) View.VISIBLE else View.GONE
+        // (here, not where the tab is tapped: the page opened again, the screen turned, starts on this tab too)
+        if (library) loadLibrary()
         sourcesButton.visibility = if (hasSources) View.VISIBLE else View.GONE
         // the guide's tools
         val wanted = LiveTv.guideLanguages()
@@ -579,23 +581,37 @@ class TvFragment : BaseFragment(), Filterable {
 
     private var libraryKind = ""
 
+    /** the films (series) shown have none in them */
+    private var libraryEmpty = false
+
     private fun loadLibrary() {
         val kind = if (view == "series") "series" else "vod"
         val source = LiveTv.state.value.sources.firstOrNull { it.enabled && if (kind == "vod") it.vod else it.series } ?: return
-        if (libraryKind == kind + source.id) return
-        libraryKind = kind + source.id
+        val wanted = kind + source.id
+        if (libraryKind == wanted) {
+            showLibraryEmpty()
+            return
+        }
+        libraryKind = wanted
+        libraryEmpty = false
         val ctx = requireContext()
         libraryList.adapter = TvLibraryAdapter(ctx, emptyList()) {}
         LiveTv.library(source.id, kind) { items ->
             val adult = settings.getBoolean(KEY_IPTV_ADULT, false)
             val shownItems = items.filter { adult || !it.adult }
             libraryList.post {
-                if (!isAdded) return@post
+                // (the films' answer once the series are asked for: not theirs)
+                if (!isAdded || libraryKind != wanted) return@post
                 libraryList.adapter = TvLibraryAdapter(ctx, shownItems) { item -> openItem(source.id, kind, item) }
-                emptyList.text = getString(R.string.rd_tv_nothing_here)
-                emptyList.visibility = if (shownItems.isEmpty()) View.VISIBLE else View.GONE
+                libraryEmpty = shownItems.isEmpty()
+                if (view == "movies" || view == "series") showLibraryEmpty()
             }
         }
+    }
+
+    private fun showLibraryEmpty() {
+        if (libraryEmpty) emptyList.text = getString(R.string.rd_tv_nothing_here)
+        emptyList.visibility = if (libraryEmpty) View.VISIBLE else View.GONE
     }
 
     private fun openItem(sourceId: String, kind: String, item: Xtream.VodItem) {
@@ -608,7 +624,8 @@ class TvFragment : BaseFragment(), Filterable {
             libraryList.post {
                 if (!isAdded || info.episodes.isEmpty()) return@post
                 val names = info.episodes.map { getString(R.string.rd_tv_season_episode, it.season.toString(), it.number.toString()) + "  " + it.title }.toTypedArray()
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx).setTitle(item.name)
+                openDialog?.dismiss()
+                openDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx).setTitle(item.name)
                     .setItems(names) { _, i -> TvPlayback.playUrl(ctx, info.episodes[i].url, item.name + " – " + info.episodes[i].title) }
                     .setNegativeButton(R.string.rd_tv_close, null).show()
             }

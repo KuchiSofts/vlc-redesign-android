@@ -139,7 +139,7 @@ object AndroidDevices {
         isTv = isAndroidTv || !isChromeBook && !hasTsp
         hasPlayServices = pm == null || hasPlayServices(pm)
         hasPiP = pm != null && pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        pipAllowed = hasPiP || (hasTsp && !AndroidUtil.isOOrLater)
+        pipAllowed = hasPiP || (hasTsp && !isAndroidTv && !AndroidUtil.isOOrLater)
         val tm = ctx.getSystemService<TelephonyManager>()
         isPhone = tm == null || tm.phoneType != TelephonyManager.PHONE_TYPE_NONE
     }

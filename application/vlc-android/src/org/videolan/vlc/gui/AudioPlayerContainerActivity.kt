@@ -245,8 +245,9 @@ open class AudioPlayerContainerActivity : BaseActivity(), KeycodeListener, Sched
         onBackPressedCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (slideDownAudioPlayer()) return
-                if (supportFragmentManager.backStackEntryCount == 0)
-                    finish()
+                if (supportFragmentManager.backStackEntryCount == 0) {
+                    if (smallWindowNeedsUs()) moveTaskToBack(true) else finish()
+                }
                 else {
                     supportFragmentManager.popBackStack()
                 }
@@ -261,8 +262,12 @@ open class AudioPlayerContainerActivity : BaseActivity(), KeycodeListener, Sched
     }
 
     private fun manageBackstate() {
-        onBackPressedCallback.isEnabled = supportFragmentManager.backStackEntryCount > 0 || isAudioPlayerExpanded
+        onBackPressedCallback.isEnabled = supportFragmentManager.backStackEntryCount > 0 || isAudioPlayerExpanded || smallWindowNeedsUs()
     }
+
+    /** the system closes a video's small window with the last screen of the task it came from: that one is only hidden */
+    private fun smallWindowNeedsUs() = isTaskRoot && PlaybackService.instance?.run { isInPiPMode.value == true && !isPlayingPopup } == true
+    private val pipObserver = Observer<Boolean> { manageBackstate() }
 
     /**
      * Sets the content bottom padding depending on the bottom inset
@@ -568,6 +573,7 @@ open class AudioPlayerContainerActivity : BaseActivity(), KeycodeListener, Sched
         service?.let {
             unregisterObserver(it)
             registerObserver(it)
+            it.isInPiPMode.observe(this, pipObserver)
         }
     }
 

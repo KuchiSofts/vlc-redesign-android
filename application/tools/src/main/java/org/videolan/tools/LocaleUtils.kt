@@ -3,6 +3,7 @@ package org.videolan.tools
 import android.annotation.TargetApi
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.os.Build
 import java.util.Locale
 import java.util.TreeMap
@@ -111,7 +112,6 @@ class LocalePair(val localeEntries: Array<String>, val localeEntryValues: Array<
 
 @Suppress("DEPRECATION")
 fun ContextWrapper.wrap(language: String): ContextWrapper {
-    val config = baseContext.resources.configuration
     val sysLocale: Locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         this.getSystemLocale()
     } else {
@@ -129,8 +129,36 @@ fun ContextWrapper.wrap(language: String): ContextWrapper {
         }
     }
 
-    val context = baseContext.createConfigurationContext(config)
-    return ContextWrapper(context)
+    // (the language just set in the shared configuration, or the one there already)
+    return ContextWrapper(baseContext.withConfiguration {})
+}
+
+/**
+ * VLC Redesign: this context with [change] made to its configuration. A copy of the whole configuration given to
+ * createConfigurationContext() fixes all of it: a screen that handles its own rotation (the player) was told the
+ * orientation and the size it was opened with for ever. Android makes the new context from the activity's
+ * configuration and what is given here, not from this context's own changes, so those are given again: the language, its
+ * direction and the night mode always, the rest where it isn't the activity's.
+ */
+fun Context.withConfiguration(change: Configuration.() -> Unit): Context {
+    val own = resources.configuration
+    // (one that asks for nothing: the activity's own configuration. A new Configuration() as it is means "no override"
+    // to Android 11 and earlier: the screen's, not the activity's)
+    val base = createConfigurationContext(Configuration().apply { fontScale = 0f }).resources.configuration
+    return createConfigurationContext(Configuration().apply {
+        // (1 in a new configuration, which is a size chosen; 0: the system's)
+        fontScale = if (own.fontScale != base.fontScale) own.fontScale else 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setLocales(own.locales) else @Suppress("DEPRECATION") setLocale(own.locale)
+        screenLayout = own.screenLayout and Configuration.SCREENLAYOUT_LAYOUTDIR_MASK
+        uiMode = own.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && own.colorMode != base.colorMode) colorMode = own.colorMode
+        if (own.densityDpi != base.densityDpi) densityDpi = own.densityDpi
+        if (own.orientation != base.orientation) orientation = own.orientation
+        if (own.screenWidthDp != base.screenWidthDp) screenWidthDp = own.screenWidthDp
+        if (own.screenHeightDp != base.screenHeightDp) screenHeightDp = own.screenHeightDp
+        if (own.smallestScreenWidthDp != base.smallestScreenWidthDp) smallestScreenWidthDp = own.smallestScreenWidthDp
+        change()
+    })
 }
 
 @Suppress("DEPRECATION")
@@ -151,9 +179,9 @@ fun Context.getLocaleLanguages(): List<String> {
     return locales.map { it.language }
 }
 
-@Suppress("DEPRECATION")
 fun ContextWrapper.setSystemLocaleLegacy(locale: Locale) {
-    baseContext.resources.configuration.locale = locale
+    // (its direction with it: only the language left the layout unmirrored)
+    baseContext.resources.configuration.setLocale(locale)
 }
 
 @TargetApi(Build.VERSION_CODES.N)
@@ -204,9 +232,7 @@ fun Context.withRdLayoutDirection(): Context {
     if (dir != "ltr" && dir != "rtl") return this
     val wanted = if (dir == "rtl") android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
     if (resources.configuration.layoutDirection == wanted) return this
-    val config = android.content.res.Configuration(resources.configuration)
-    config.setLayoutDirection(if (dir == "rtl") Locale("ar") else Locale.ENGLISH)
-    return createConfigurationContext(config)
+    return withConfiguration { setLayoutDirection(if (dir == "rtl") Locale("ar") else Locale.ENGLISH) }
 }
 
 /** VLC Redesign: Settings › Interface › Accessibility › Increase text contrast (the desktop's redesign/increase-contrast) */
@@ -230,9 +256,7 @@ fun Context.withRdContrast(): Context {
     val mask = android.content.res.Configuration.COLOR_MODE_HDR_MASK
     val wanted = if (on) android.content.res.Configuration.COLOR_MODE_HDR_YES else android.content.res.Configuration.COLOR_MODE_HDR_NO
     if (resources.configuration.colorMode and mask == wanted) return this
-    val config = android.content.res.Configuration(resources.configuration)
-    config.colorMode = (config.colorMode and mask.inv()) or wanted
-    return createConfigurationContext(config)
+    return withConfiguration { colorMode = (colorMode and mask.inv()) or wanted }
 }
 
 /** VLC Redesign: the settings that change how every screen is drawn: the layout direction and the text contrast */
