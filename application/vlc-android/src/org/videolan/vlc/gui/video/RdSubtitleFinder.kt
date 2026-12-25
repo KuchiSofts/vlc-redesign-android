@@ -142,11 +142,12 @@ class RdSubtitleFinder(private val activity: VideoPlayerActivity) {
 
     /** the title chosen: kept for the file, the services asked for it */
     fun useTitle(index: Int) {
+        // (first: another video by now forgets the titles found for the one before)
+        val forUri = follow() ?: return
         val match = titleResults.getOrNull(index)?.first ?: return
         val ctx = activity.applicationContext
         titleResults = emptyList()
         titleNotFound = null
-        val forUri = follow() ?: return
         val mw = activity.service?.currentMediaWrapper ?: return
         activity.lifecycleScope.launch {
             val m = media ?: withContext(Dispatchers.IO) { OnlineSubtitles.mediaOf(forUri, mw.title, context = ctx) }
