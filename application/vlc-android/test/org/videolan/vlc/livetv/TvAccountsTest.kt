@@ -344,4 +344,16 @@ class TvAccountsTest {
         try { TvAccounts.load("jellyfin", TvAccount(address = "http://jf")); fail() } catch (e: TvAccountException) { assertTrue(e.refused) }
         assertNotNull(TvAccounts.withCredentials("http://a/b", "u@x", "p:w").let { assertEquals("http://u%40x:p%3Aw@a/b", it); it })
     }
+
+    /** What a sign out leaves of an address: no login typed inside it, and nothing else of it changed. */
+    @Test
+    fun anAddressWithoutItsLogin() {
+        for ((typed, left) in listOf(
+            "http://bob:hunter22@tv.example:9981" to "http://tv.example:9981", "bob:hunter22@192.0.2.5:8096/x" to "192.0.2.5:8096/x",
+            "http://bob:p@ss@tv.example/" to "http://tv.example/", "http://bob:12?34@tv.example" to "http://tv.example",
+            "http://bob:12#34@tv.example/a" to "http://tv.example/a", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path?mail=a@b",
+            "http://tv.example?x@y" to "http://tv.example?x@y", "http://bob:hunter22@tv.example?mail=a@b" to "http://tv.example?mail=a@b",
+            "http://[2001:db8::1]:8080" to "http://[2001:db8::1]:8080", "" to ""))
+            assertEquals(typed, left, TvAccounts.withoutLogin(typed))
+    }
 }

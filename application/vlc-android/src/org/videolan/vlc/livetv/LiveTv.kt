@@ -1210,11 +1210,11 @@ object LiveTv {
         }.start()
     }
 
-    /** Sign out: an account's secrets and token forgotten (it stays, refused until signed in again). */
+    /** Sign out: an account's secrets and token forgotten, a login typed inside its address too (it stays, refused until signed in again). */
     fun signOut(id: String) {
         post {
             synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
+                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0; it.server = TvAccounts.withoutLogin(it.server) }
                 states[id]?.let { it.check = null; it.refused = false }
             }
             saveConfig()

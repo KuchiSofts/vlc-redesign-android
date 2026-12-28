@@ -165,6 +165,24 @@ object TvAccounts {
         return Links(a.address + "/playlist/channels?profile=pass", a.address + "/xmltv/channels", a.username.isNotEmpty())
     }
 
+    /**
+     * An address without the login typed inside it (what a sign out leaves of it). A '?' or a '#' before the '@' is
+     * part of a password when a ':' stands before it and no '=' between, as the desktop reads an address; else it
+     * starts the query, and an '@' behind it is no login.
+     */
+    fun withoutLogin(url: String): String {
+        val scheme = Regex("""^(?:[a-z][a-z0-9+.\-]*://)?""", RegexOption.IGNORE_CASE).find(url)?.value ?: ""
+        val rest = url.substring(scheme.length)
+        val cut = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        val head = if (cut < 0) rest else rest.substring(0, cut)
+        var at = head.lastIndexOf('@')
+        if (cut >= 0 && rest[cut] != '/' && head.contains(':')) {
+            val far = rest.substringBefore('/').lastIndexOf('@')
+            if (far > cut && !rest.substring(cut, far).contains('=')) at = far
+        }
+        return if (at < 0) url else scheme + rest.substring(at + 1)
+    }
+
     /** The account's user name and password in an address (for the player, which answers Basic and Digest). */
     fun withCredentials(url: String, user: String, password: String): String {
         if (user.isEmpty()) return url
