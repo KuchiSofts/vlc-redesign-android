@@ -76,6 +76,8 @@ object OnlineSubtitles {
     private const val MAX_UNPACKED_BYTES = 16 * 1024 * 1024
     private const val MAX_ARCHIVE_ENTRIES = 1000
     private const val REQUEST_GAP_MS = 600L
+    // a service asked once for each chosen language, one request after the other: no more languages after this
+    private const val LANGUAGE_CHAIN_BUDGET_MS = 60_000L
 
     val userAgent: String get() = "VLC-Redesign/${BuildConfig.RD_VERSION_NAME}"
     private val jsonUserAgent: String get() = "VLC-Redesign/${BuildConfig.RD_VERSION_NAME} (https://github.com/KuchiSofts/vlc-redesign)"
@@ -1325,7 +1327,12 @@ object OnlineSubtitles {
         val results = ArrayList<Result>()
         var problem: Problem? = null
         var answered = 0
-        for ((n, language) in q.languages.take(2).withIndex()) {
+        // every chosen language, as the other services are asked (the third and the ones after it were
+        // left out), once for a language. The answer comes after the last one: with a slow server what the
+        // first ones found is given after a minute, not lost with the search
+        val started = System.nanoTime()
+        for ((n, language) in onePerLanguage(q.languages).withIndex()) {
+            if (n > 0 && (System.nanoTime() - started) / 1_000_000 > LANGUAGE_CHAIN_BUDGET_MS) break
             if (n > 0) delay(REQUEST_GAP_MS)
             val e = get("https://api.gestdown.info/subtitles/get/$showId/${q.season}/${q.episode}/${language.substringBefore('-')}", mapOf("User-Agent" to userAgent))
             val (found, failed) = addic7edEpisode(e, language)
@@ -1785,9 +1792,34 @@ object OnlineSubtitles {
 
     /** the ads a service adds as subtitles of their own */
     internal fun withoutAds(text: String): String {
+        if ("-->" !in text) return text
+        // (also a subtitle of one or two blocks: the ad stayed at the start of a one-line subtitle. A block
+        // of several subtitles is one whose lines were not told apart, a file with line ends of its own:
+        // kept whole, an ad in it would take the film's lines with it)
         val blocks = text.split(Regex("""\r?\n[ \t]*\r?\n"""))
-        if (blocks.size < 3 || "-->" !in text) return text
-        return blocks.filter { !adRe.containsMatchIn(it) }.joinToString("\n\n")
+        val kept = blocks.filter { it.split("-->").size > 2 || !adRe.containsMatchIn(it) }
+        // (nothing to take out: as it came)
+        return if (kept.size == blocks.size) text else kept.joinToString("\n\n")
+    }
+
+    /** the chosen languages with one entry for a language, the first: a service asked by the language
+     *  alone (Addic7ed) has one address for pt and pt-BR */
+    internal fun onePerLanguage(languages: List<String>): List<String> =
+        languages.filter { it.substringBefore('-').isNotEmpty() }.distinctBy { it.substringBefore('-') }
+
+    /** whether a download is a zip archive: it starts with a file of one, or ends with the end of a
+     *  central directory (an archive with no file in it is only that; one that has other bytes before
+     *  its first file starts with those). Neither of the two was unpacked: saved as the subtitle */
+    internal fun isZipArchive(data: ByteArray): Boolean {
+        fun u16(i: Int) = (data[i].toInt() and 0xFF) or ((data[i + 1].toInt() and 0xFF) shl 8)
+        fun u32(i: Int) = u16(i).toLong() or (u16(i + 2).toLong() shl 16)
+        if (data.size >= 4 && u32(0) == 0x04034b50L) return true
+        var i = data.size - 22
+        while (i >= 0 && i >= data.size - 65557) {
+            if (u32(i) == 0x06054b50L) return u16(i + 20) == data.size - i - 22
+            i--
+        }
+        return false
     }
 
     private fun extensionOf(text: String, name: String): String {
@@ -1808,7 +1840,7 @@ object OnlineSubtitles {
         if (data.size > 2 && data[0] == 0x1F.toByte() && data[1] == 0x8B.toByte()) {
             data = try { GZIPInputStream(ByteArrayInputStream(data)).use { readLimited(it, MAX_UNPACKED_BYTES) } } catch (e: Exception) { null }
                 ?: return Pair(null, Problem.Unpack)
-        } else if (data.size > 4 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() && data[2] == 3.toByte() && data[3] == 4.toByte()) {
+        } else if (isZipArchive(data)) {
             // the subtitle of the archive named most like the video, in UTF-8 rather than not
             val files = unzip(data)
             val video = simplified(videoName.substringBeforeLast('.'))

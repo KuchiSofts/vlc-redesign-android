@@ -1,6 +1,7 @@
 package org.videolan.vlc.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -199,6 +200,47 @@ class OnlineSubtitlesTest {
         val clean = OnlineSubtitles.withoutAds(srt)
         assertTrue("Hello." in clean)
         assertTrue("Advertise" !in clean)
+
+        // the ad of a subtitle of one line (it stayed: fewer than three blocks were left as they came)
+        val ad = "1\n00:00:01,000 --> 00:00:05,000\nAdvertise your product or brand here\ncontact www.OpenSubtitles.org today"
+        val cue = "2\n00:00:10,000 --> 00:00:12,000\nHello."
+        assertEquals(cue, OnlineSubtitles.withoutAds("$ad\n\n$cue"))
+        assertEquals(cue, OnlineSubtitles.withoutAds("$cue\r\n\r\n$ad"))
+        assertEquals("", OnlineSubtitles.withoutAds(ad))
+        // nothing to take out: as it came, its line ends too
+        val windows = "$cue\n\n$cue".replace("\n", "\r\n")
+        assertEquals(windows, OnlineSubtitles.withoutAds(windows))
+        assertEquals("See opensubtitles.org", OnlineSubtitles.withoutAds("See opensubtitles.org"))
+        // line ends that do not tell the subtitles apart: one block of several, kept whole
+        for (lineEnd in listOf("\r", "\r\r\n")) {
+            val odd = "$ad\n\n$cue\n\n$cue".replace("\n", lineEnd)
+            assertEquals(odd, OnlineSubtitles.withoutAds(odd))
+        }
+    }
+
+    @Test
+    fun oneRequestForALanguage() {
+        assertEquals(listOf("pt-BR", "en", "zh-TW", "he"),
+            OnlineSubtitles.onePerLanguage(listOf("pt-BR", "en", "pt", "zh-TW", "zh", "en", "he", "")))
+        assertTrue(OnlineSubtitles.onePerLanguage(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun zipArchivesKnownByTheirEndToo() {
+        fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+        val end = bytes(0x50, 0x4B, 5, 6) + ByteArray(18)
+        assertTrue(OnlineSubtitles.isZipArchive(bytes(0x50, 0x4B, 3, 4, 20, 0)))
+        // an archive with no file in it, and one with other bytes before it
+        assertTrue(OnlineSubtitles.isZipArchive(end))
+        assertTrue(OnlineSubtitles.isZipArchive("#!/bin/sh\n".toByteArray() + end))
+        // with a comment: its length is what is left
+        val commented = bytes(0x50, 0x4B, 5, 6) + ByteArray(16) + bytes(2, 0) + "ok".toByteArray()
+        assertTrue(OnlineSubtitles.isZipArchive(commented))
+        // not one: text, the mark with bytes after it that it does not count, too short
+        assertFalse(OnlineSubtitles.isZipArchive("1\n00:00:01,000 --> 00:00:02,000\nHello.\n".toByteArray()))
+        assertFalse(OnlineSubtitles.isZipArchive(end + "more".toByteArray()))
+        assertFalse(OnlineSubtitles.isZipArchive(bytes(0x50, 0x4B, 5, 6)))
+        assertFalse(OnlineSubtitles.isZipArchive(ByteArray(0)))
     }
 
     @Test
