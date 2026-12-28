@@ -1796,10 +1796,12 @@ object OnlineSubtitles {
         // (also a subtitle of one or two blocks: the ad stayed at the start of a one-line subtitle. A block
         // of several subtitles is one whose lines were not told apart, a file with line ends of its own:
         // kept whole, an ad in it would take the film's lines with it)
-        val blocks = text.split(Regex("""\r?\n[ \t]*\r?\n"""))
-        val kept = blocks.filter { it.split("-->").size > 2 || !adRe.containsMatchIn(it) }
-        // (nothing to take out: as it came)
-        return if (kept.size == blocks.size) text else kept.joinToString("\n\n")
+        // (counted by the lines of times, "00:01:02,500 -->": an ad's own words may hold an arrow. Joined by
+        // empty lines also when nothing was taken out, as it always was: a line of spaces between two
+        // subtitles does not end the first one for the player)
+        val time = Regex("""\d[:.,]\d+[ \t]*-->""")
+        return text.split(Regex("""\r?\n[ \t]*\r?\n"""))
+            .filter { time.findAll(it).count() > 1 || !adRe.containsMatchIn(it) }.joinToString("\n\n")
     }
 
     /** the chosen languages with one entry for a language, the first: a service asked by the language

@@ -207,9 +207,12 @@ class OnlineSubtitlesTest {
         assertEquals(cue, OnlineSubtitles.withoutAds("$ad\n\n$cue"))
         assertEquals(cue, OnlineSubtitles.withoutAds("$cue\r\n\r\n$ad"))
         assertEquals("", OnlineSubtitles.withoutAds(ad))
-        // nothing to take out: as it came, its line ends too
+        // an empty line between the subtitles, also when nothing was taken out; their own line ends stay
         val windows = "$cue\n\n$cue".replace("\n", "\r\n")
-        assertEquals(windows, OnlineSubtitles.withoutAds(windows))
+        assertEquals(windows.replace("\r\n\r\n", "\n\n"), OnlineSubtitles.withoutAds(windows))
+        assertEquals("$cue\n\n$cue", OnlineSubtitles.withoutAds("$cue\n \t\n$cue"))
+        // an ad whose own words hold an arrow is one subtitle still
+        assertEquals("$cue\n\n$cue", OnlineSubtitles.withoutAds("$cue\n\n$ad\n--> see it\n\n$cue"))
         assertEquals("See opensubtitles.org", OnlineSubtitles.withoutAds("See opensubtitles.org"))
         // line ends that do not tell the subtitles apart: one block of several, kept whole
         for (lineEnd in listOf("\r", "\r\r\n")) {
