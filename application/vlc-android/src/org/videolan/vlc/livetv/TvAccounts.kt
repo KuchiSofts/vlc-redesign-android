@@ -166,21 +166,36 @@ object TvAccounts {
     }
 
     /**
-     * An address without the login typed inside it (what a sign out leaves of it). A '?' or a '#' before the '@' is
-     * part of a password when a ':' stands before it and no '=' between, as the desktop reads an address; else it
-     * starts the query, and an '@' behind it is no login.
+     * An address without the login typed inside it (what a sign out leaves of it).
      */
     fun withoutLogin(url: String): String {
         val scheme = Regex("""^(?:[a-z][a-z0-9+.\-]*://)?""", RegexOption.IGNORE_CASE).find(url)?.value ?: ""
         val rest = url.substring(scheme.length)
-        val cut = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
-        val head = if (cut < 0) rest else rest.substring(0, cut)
-        var at = head.lastIndexOf('@')
-        if (cut >= 0 && rest[cut] != '/' && head.contains(':')) {
-            val far = rest.substringBefore('/').lastIndexOf('@')
-            if (far > cut && !rest.substring(cut, far).contains('=')) at = far
-        }
+        val at = loginEnd(rest)
         return if (at < 0) url else scheme + rest.substring(at + 1)
+    }
+
+    /**
+     * Where the login before the host ends: the last '@' before the path, the query or the fragment. With none there,
+     * text after a ':' that is no port is a password with a character an address can't hold, and the login ends at
+     * the last '@' of the address (the desktop's rule, so the three apps forget the same login). -1 with no login.
+     */
+    private fun loginEnd(rest: String): Int {
+        // an IPv6 host's colons are no port's
+        val bracket = if (rest.startsWith('[')) rest.indexOfAny(charArrayOf(']', '@', '/', '?', '#')) else -1
+        val from = if (bracket >= 0 && rest[bracket] == ']') bracket else 0
+        val cut = rest.indexOfAny(charArrayOf('/', '?', '#'), from)
+        val end = if (cut < 0) rest.length else cut
+        val head = rest.substring(from, end)
+        val at = head.lastIndexOf('@')
+        if (at >= 0) return from + at
+        val colon = head.indexOf(':')
+        val last = rest.lastIndexOf('@')
+        if (colon < 0 || last < end) return -1
+        // digits after the ':' are a port when a path follows, or a query that holds a '=' before that '@'
+        val port = rest[end] == '/' || (rest[end] == '?' && rest.substring(end, last).contains('='))
+        val after = head.substring(colon + 1).trimStart { it in '0'..'9' }
+        return if (port && (after.isEmpty() || after[0] in "\\',.:;)]")) -1 else last
     }
 
     /** The account's user name and password in an address (for the player, which answers Basic and Digest). */

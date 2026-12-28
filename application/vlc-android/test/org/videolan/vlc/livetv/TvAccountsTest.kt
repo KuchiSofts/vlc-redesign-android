@@ -353,7 +353,12 @@ class TvAccountsTest {
             "http://bob:p@ss@tv.example/" to "http://tv.example/", "http://bob:12?34@tv.example" to "http://tv.example",
             "http://bob:12#34@tv.example/a" to "http://tv.example/a", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path?mail=a@b",
             "http://tv.example?x@y" to "http://tv.example?x@y", "http://bob:hunter22@tv.example?mail=a@b" to "http://tv.example?mail=a@b",
-            "http://[2001:db8::1]:8080" to "http://[2001:db8::1]:8080", "" to ""))
+            "http://[2001:db8::1]:8080" to "http://[2001:db8::1]:8080", "" to "",
+            // a password that holds a '?' or a '#', with a '=' behind it too; an '@' of the query after a login or a port
+            "http://bob:pw?a=b@tv.example" to "http://tv.example", "http://bob:12#a=b@tv.example" to "http://tv.example",
+            "http://bob:hunter22@tv.example?x@y" to "http://tv.example?x@y", "http://tv.example:9981?mail=a@b" to "http://tv.example:9981?mail=a@b",
+            "http://[::1]?x@y" to "http://[::1]?x@y", "http://[2001:db8::1]:8080/x@y" to "http://[2001:db8::1]:8080/x@y",
+            "http://tv.example:9981/live/bob@mail.example/1.ts" to "http://tv.example:9981/live/bob@mail.example/1.ts"))
             assertEquals(typed, left, TvAccounts.withoutLogin(typed))
     }
 }
