@@ -68,6 +68,10 @@ class TvAccountsTest {
         assertEquals("http://box:8866", TvAccounts.address("box", "nextpvr"))
         assertEquals("http://[fe80::1]:8089", TvAccounts.address("http://[fe80::1]", "channelsdvr"))
         assertEquals("", TvAccounts.address("  ", "jellyfin"))
+        // a login typed before the host: the type's port goes after the host
+        assertEquals("http://bob:pw@192.0.2.5:8096", TvAccounts.address("http://bob:pw@192.0.2.5", "jellyfin"))
+        assertEquals("http://bob:p@ss@tvh.home:9981", TvAccounts.address("bob:p@ss@tvh.home/", "tvheadend"))
+        assertEquals("http://bob:pw@192.0.2.5:8000", TvAccounts.address("http://bob:pw@192.0.2.5:8000", "jellyfin"))
     }
 
     @Test
@@ -350,15 +354,38 @@ class TvAccountsTest {
     fun anAddressWithoutItsLogin() {
         for ((typed, left) in listOf(
             "http://bob:hunter22@tv.example:9981" to "http://tv.example:9981", "bob:hunter22@192.0.2.5:8096/x" to "192.0.2.5:8096/x",
-            "http://bob:p@ss@tv.example/" to "http://tv.example/", "http://bob:12?34@tv.example" to "http://tv.example",
-            "http://bob:12#34@tv.example/a" to "http://tv.example/a", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path?mail=a@b",
+            "http://bob:p@ss@tv.example/" to "http://tv.example/", "http://bob:pw?34@tv.example" to "http://tv.example",
+            "http://bob:pw#34@tv.example/a" to "http://tv.example/a", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path?mail=a@b",
+            // digits after the ':' are a port: an address with no login keeps its host, whatever follows
+            "http://tv.example:9981?x@y" to "http://tv.example:9981?x@y", "http://tv.example:9981#a@b" to "http://tv.example:9981#a@b",
+            "http://tv.example:8080#a=b?c@d" to "http://tv.example:8080#a=b?c@d", "http://[::1]:8080?x@y" to "http://[::1]:8080?x@y",
+            // a password with a '/' typed as it is; an empty user; only an '@'; a login before an IPv6 host; a scheme in capitals
+            "http://bob:pa/ss@tv.example/x" to "http://tv.example/x", "http://@tv.example" to "http://tv.example", "@" to "",
+            "http://bob:pw@[2001:db8::1]:8080/x" to "http://[2001:db8::1]:8080/x", "HTTP://bob:pw@tv.example" to "HTTP://tv.example",
+            "http://bob%40mail:pw@tv.example" to "http://tv.example",
+            // a password that starts with digits and holds a '?' typed as it is cannot be told from a port and a query:
+            // a kept address is never cut on a guess
+            "http://bob:12?34@tv.example" to "http://bob:12?34@tv.example",
             "http://tv.example?x@y" to "http://tv.example?x@y", "http://bob:hunter22@tv.example?mail=a@b" to "http://tv.example?mail=a@b",
             "http://[2001:db8::1]:8080" to "http://[2001:db8::1]:8080", "" to "",
             // a password that holds a '?' or a '#', with a '=' behind it too; an '@' of the query after a login or a port
-            "http://bob:pw?a=b@tv.example" to "http://tv.example", "http://bob:12#a=b@tv.example" to "http://tv.example",
+            "http://bob:pw?a=b@tv.example" to "http://tv.example", "http://bob:pw#a=b@tv.example" to "http://tv.example",
             "http://bob:hunter22@tv.example?x@y" to "http://tv.example?x@y", "http://tv.example:9981?mail=a@b" to "http://tv.example:9981?mail=a@b",
             "http://[::1]?x@y" to "http://[::1]?x@y", "http://[2001:db8::1]:8080/x@y" to "http://[2001:db8::1]:8080/x@y",
             "http://tv.example:9981/live/bob@mail.example/1.ts" to "http://tv.example:9981/live/bob@mail.example/1.ts"))
             assertEquals(typed, left, TvAccounts.withoutLogin(typed))
+        // a sign out cuts the query and the fragment too: a login can be typed there
+        for ((typed, left) in listOf(
+            "http://tv.example/get.php?username=bob&password=hunter22" to "http://tv.example/get.php",
+            "http://bob:hunter22@tv.example:9981?token=abc" to "http://tv.example:9981", "http://tv.example:9981?x=1" to "http://tv.example:9981",
+            // (a port for sure: the login stood before the host, or a path stands between it and the '@')
+            "http://bob:hunter22@tv.example:9981?x@y" to "http://tv.example:9981", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path",
+            "http://tv.example:9981" to "http://tv.example:9981", "http://bob:pw?a=b@tv.example" to "http://tv.example", "" to "",
+            // digits, a '?' or a '#', an '@' behind them: a port and a query, or the start of a password. No part of a
+            // secret stays after a sign out, so the digits go in both readings (the host of the first one stays)
+            "http://bob:12?34@tv.example" to "http://bob", "http://bob:2024#Summer@tv.example" to "http://bob",
+            "http://tv.example:9981?x@y" to "http://tv.example", "http://tv.example:9981#x@y" to "http://tv.example",
+            "http://[::1]:8080?x@y" to "http://[::1]"))
+            assertEquals(typed, left, TvAccounts.signedOut(typed))
     }
 }

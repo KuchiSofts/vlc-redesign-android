@@ -255,6 +255,11 @@ object LiveTv {
                 s.url = s.read("url", o.optString("url"), TvNet::decrypt)
                 o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.epg) s.epg.add(it) } } }
                 s.server = s.read("server", o.optString("server"), TvNet::unseal)
+                // (signed out of while it could not be read: the login goes now that it can; kept for the next start else)
+                if (o.optBoolean("loginGone")) {
+                    if (s.unread.containsKey("server")) s.loginGone = true
+                    else { s.server = TvAccounts.signedOut(s.server); clear = true }
+                }
                 clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
                 s.username = o.optString("username")
                 s.password = s.read("password", o.optString("password"), TvNet::decrypt)
@@ -315,7 +320,7 @@ object LiveTv {
                 // address can hold a login (one without stays readable, should the keystore's key be lost)
                 put("url", s.write("url", s.url, TvNet::encrypt))
                 put("epg", JSONArray(s.epg.map { TvNet.seal(it) } + (s.unread["epg"] ?: emptyList())))
-                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
+                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); if (s.loginGone && s.server.isEmpty()) put("loginGone", true); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
                 put("catalogId", s.catalogId); put("enabled", s.enabled); put("useHeaderGuides", s.useHeaderGuides)
                 // an account's secrets as the password: encrypted, never in the settings' copy
                 put("accountType", s.accountType); put("pin", s.write("pin", s.pin, TvNet::encrypt)); put("key", s.write("key", s.key, TvNet::encrypt))
@@ -340,7 +345,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread)
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone = s.loginGone
     }
 
     /**
@@ -1214,10 +1219,16 @@ object LiveTv {
     fun signOut(id: String) {
         post {
             synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0; it.server = TvAccounts.withoutLogin(it.server) }
+                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0; it.server = TvAccounts.signedOut(it.server); it.loginGone = it.unread.containsKey("server") }
                 states[id]?.let { it.check = null; it.refused = false }
+                // (its saved channels hold that login in their addresses: gone too, a sign in reads them again)
+                lastChannels = lastChannels.filter { it.sourceId != id }
+                ++revision
             }
             saveConfig()
+            sourceDir(id).deleteRecursively()
+            loadGuides(false, emptyList())
+            rebuild()
             publish()
         }
     }

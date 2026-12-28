@@ -212,6 +212,8 @@ class SourceConfig {
     /** the guides the user added */
     val epg = ArrayList<String>()
     var server = ""
+    /** signed out while the stored address could not be read: its login goes when it is read (Sign out cannot open it) */
+    var loginGone = false
     var username = ""
     /** (secret) */
     var password = ""

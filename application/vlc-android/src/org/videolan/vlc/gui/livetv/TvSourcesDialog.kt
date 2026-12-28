@@ -608,7 +608,9 @@ class TvSourcesDialog : DialogFragment() {
             cfg?.let { LiveTv.checkAccount(it, { p -> view?.post { if (page == "accounts") build() } }, closing) { view?.post { if (page == "accounts") build() } } }
         }.usable(!s.checking))
         add(ctx.tvButton(getString(R.string.rd_tv_edit)) { editAccount(s.id) })
-        if (cfg != null && (cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()))
+        // (a login typed inside the address is one to sign out of too, read or not: also for a type that asks for none)
+        if (cfg != null && (cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()
+                || TvAccounts.signedOut(cfg.server) != cfg.server || (cfg.unread.containsKey("server") && !cfg.loginGone)))
             add(ctx.tvButton(getString(R.string.rd_os_sign_out)) { LiveTv.signOut(s.id) })
         add(ctx.tvButton(getString(R.string.rd_tv_remove)) { LiveTv.removeSource(s.id) })
         card.addView(buttons, gap(ctx, 10f))

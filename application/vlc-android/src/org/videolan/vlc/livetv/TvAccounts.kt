@@ -134,7 +134,8 @@ object TvAccounts {
 
     /* ---- the address of a server: a scheme and the type's port when none was typed ---- */
 
-    private val addressRe = Regex("""^([a-z]+://)(\[[^\]]+\]|[^/:?#]+)(:\d+)?(.*)$""", RegexOption.IGNORE_CASE)
+    // (a login typed before the host stays before it: the port went in after the user name, http://bob:8096:pw@host)
+    private val addressRe = Regex("""^([a-z]+://(?:[^/?#]*@)?)(\[[^\]]+\]|[^/:?#]+)(:\d+)?(.*)$""", RegexOption.IGNORE_CASE)
 
     fun address(text: String, typeId: String): String {
         var t = text.trim().trimEnd('/')
@@ -176,9 +177,25 @@ object TvAccounts {
     }
 
     /**
-     * Where the login before the host ends: the last '@' before the path, the query or the fragment. With none there,
-     * text after a ':' that is no port is a password with a character an address can't hold, and the login ends at
-     * the last '@' of the address (the desktop's rule, so the three apps forget the same login). -1 with no login.
+     * What a sign out leaves of an account's address: no login before the host, and no query or fragment (a login can
+     * be typed there too: get.php?username=...&password=...). Digits right before a '?' or a '#' with an '@' behind
+     * them are a port and a query, or the start of a password typed as it is (http://bob:12?34@host). The two cannot
+     * be told apart, and no part of a secret stays after a sign out: those digits go too (a port is typed again).
+     */
+    fun signedOut(address: String): String {
+        val kept = withoutLogin(address)
+        val cut = kept.indexOfFirst { it == '?' || it == '#' }
+        if (cut < 0) return kept
+        val left = kept.substring(0, cut)
+        return if (kept == address && '@' in kept.substring(cut)) left.replace(Regex(""":\d+$"""), "") else left
+    }
+
+    /**
+     * Where the login before the host ends: the last '@' before the path, the query or the fragment (how every client
+     * reads an address). With none there and an '@' further on, text after a ':' that is no port can only be a
+     * password with a '/', a '?' or a '#' typed as it is, and the login ends at the last '@' of the address. Digits
+     * after the ':' are a port: that '@' belongs to the path or the query, and the link goes to the host before it
+     * (taking it for a login cut the host off an address that had none). -1 with no login.
      */
     private fun loginEnd(rest: String): Int {
         // an IPv6 host's colons are no port's
@@ -192,10 +209,7 @@ object TvAccounts {
         val colon = head.indexOf(':')
         val last = rest.lastIndexOf('@')
         if (colon < 0 || last < end) return -1
-        // digits after the ':' are a port when a path follows, or a query that holds a '=' before that '@'
-        val port = rest[end] == '/' || (rest[end] == '?' && rest.substring(end, last).contains('='))
-        val after = head.substring(colon + 1).trimStart { it in '0'..'9' }
-        return if (port && (after.isEmpty() || after[0] in "\\',.:;)]")) -1 else last
+        return if (head.substring(colon + 1).all { it in '0'..'9' }) -1 else last
     }
 
     /** The account's user name and password in an address (for the player, which answers Basic and Digest). */
