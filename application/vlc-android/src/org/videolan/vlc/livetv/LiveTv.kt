@@ -303,7 +303,7 @@ object LiveTv {
     @Volatile private var configLoaded = false
 
     /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
-    private fun holdsLogin(address: String) = '@' in address || '?' in address
+    private fun holdsLogin(address: String) = '@' in address || '?' in address || '#' in address
 
     /** (a full storage must not close the app, whichever thread saves: the file of before stays) */
     private fun saveConfig() = guarded { synchronized(configFile) { writeConfig() } }
@@ -345,7 +345,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone = s.loginGone
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone = s.loginGone; c.signOuts = s.signOuts
     }
 
     /**
@@ -1206,7 +1206,9 @@ object LiveTv {
                 TvCheck(TvCheckState.NO_ANSWER)
             }
             synchronized(lock) {
-                states[id]?.let { it.checking = false; it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED }
+                // (signed out of meanwhile: what the server said of the old sign-in is not shown on its row)
+                val signedOut = kept != null && sources.firstOrNull { it.id == id }?.signOuts != kept.signOuts
+                states[id]?.let { it.checking = false; if (!signedOut) { it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED } }
                 if (forKept && r.token.isNotEmpty()) sources.firstOrNull { it.id == id && it.account().sameLogin(kept!!.account()) }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
             }
             if (forKept && r.token.isNotEmpty()) post { saveConfig() }
@@ -1217,20 +1219,38 @@ object LiveTv {
 
     /** Sign out: an account's secrets and token forgotten, a login typed inside its address too (it stays, refused until signed in again). */
     fun signOut(id: String) {
+        // (at once, as removeSource: an update in progress keeps the worker, and the app closed meanwhile would lose it)
+        if (configLoaded) {
+            synchronized(lock) { forget(id) }
+            publish()
+            Thread({ saveConfig() }, "LiveTv-save").start()
+        }
         post {
-            synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0; it.server = TvAccounts.signedOut(it.server); it.loginGone = it.unread.containsKey("server") }
-                states[id]?.let { it.check = null; it.refused = false }
-                // (its saved channels hold that login in their addresses: gone too, a sign in reads them again)
-                lastChannels = lastChannels.filter { it.sourceId != id }
-                ++revision
-            }
+            // (again, after an update that was on its way: what it read with the login is dropped too)
+            synchronized(lock) { forget(id) }
             saveConfig()
             sourceDir(id).deleteRecursively()
             loadGuides(false, emptyList())
             rebuild()
             publish()
         }
+    }
+
+    /** what a sign out forgets of a source (under the lock; the same twice is the same) */
+    private fun forget(id: String) {
+        sources.firstOrNull { it.id == id }?.let {
+            it.unread.keys.removeAll(SourceConfig.SIGN_IN_SECRETS)
+            it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0
+            it.server = TvAccounts.signedOut(it.server)
+            it.loginGone = it.unread.containsKey("server")
+            // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
+            it.signOuts++
+        }
+        // (its channels and the guide links its server gave hold that login in their addresses: gone too, here and
+        // from the list that is shown; a sign in reads them again)
+        states[id]?.let { it.check = null; it.refused = false; it.channels = emptyList(); it.headerGuides = emptyList() }
+        lastChannels = lastChannels.filter { it.sourceId != id }
+        ++revision
     }
 
     /** The TV servers of this network (TvDiscovery), not added yet. */

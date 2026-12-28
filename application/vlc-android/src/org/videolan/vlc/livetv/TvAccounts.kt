@@ -18,6 +18,7 @@ package org.videolan.vlc.livetv
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Writer
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,9 +38,15 @@ class TvAccount(
     var token: String = "",
     var userId: String = "",
     var tokenUntil: Long = 0,
+    /** how many times its source was signed out of (SourceConfig.signOuts) */
+    var signOuts: Int = 0,
 ) {
-    /** the same server and the same sign-in: a token of one is good for the other */
-    fun sameLogin(o: TvAccount) = address == o.address && username == o.username && password == o.password && pin == o.pin && key == o.key && code == o.code
+    /**
+     * the same server and the same sign-in, with no sign out between the two: a token of one is good for the other
+     * (an account with no password is the same before and after a sign out, and an answer on its way put its token back)
+     */
+    fun sameLogin(o: TvAccount) = address == o.address && username == o.username && password == o.password && pin == o.pin && key == o.key && code == o.code &&
+        signOuts == o.signOuts
 }
 
 enum class TvCheckState { SIGNED_IN, WORKS, WRONG, REFUSED, NO_ANSWER, BUSY, CODE }
@@ -134,20 +141,23 @@ object TvAccounts {
 
     /* ---- the address of a server: a scheme and the type's port when none was typed ---- */
 
-    // (a login typed before the host stays before it: the port went in after the user name, http://bob:8096:pw@host)
-    private val addressRe = Regex("""^([a-z]+://(?:[^/?#]*@)?)(\[[^\]]+\]|[^/:?#]+)(:\d+)?(.*)$""", RegexOption.IGNORE_CASE)
+    private val schemeRe = Regex("""^[a-z][a-z0-9+.\-]*://""", RegexOption.IGNORE_CASE)
+    private val hostRe = Regex("""^(\[[^\]]+\]|[^/:?#]+)(:\d+)?(.*)$""")
 
     fun address(text: String, typeId: String): String {
         var t = text.trim().trimEnd('/')
         if (t.isEmpty()) return ""
         val ports = type(typeId)?.ports ?: emptyList()
-        if (!Regex("""^[a-z][a-z0-9+.\-]*://""", RegexOption.IGNORE_CASE).containsMatchIn(t))
-            t = (if (ports.firstOrNull() == 443 || ports.firstOrNull() == 8920) "https://" else "http://") + t
-        val m = addressRe.find(t) ?: return t
-        var port = m.groupValues[3]
+        if (!schemeRe.containsMatchIn(t)) t = (if (ports.firstOrNull() == 443 || ports.firstOrNull() == 8920) "https://" else "http://") + t
+        // (a login typed before the host stays before it, also one whose password holds a '/', a '?' or a '#', found
+        // by loginEnd: the port went in after the user's name, http://bob:8096:pw@host)
+        val scheme = schemeRe.find(t)?.value ?: ""
+        val start = scheme.length + loginEnd(t.substring(scheme.length)) + 1
+        val m = hostRe.find(t.substring(start)) ?: return t
+        var port = m.groupValues[2]
         val first = ports.firstOrNull()
         if (port.isEmpty() && first != null && first != 80 && first != 443) port = ":$first"
-        return m.groupValues[1] + m.groupValues[2] + port + m.groupValues[4]
+        return t.substring(0, start) + m.groupValues[1] + port + m.groupValues[3]
     }
 
     /* ---- Channels DVR and Tvheadend: their M3U and XMLTV ---- */
@@ -176,18 +186,46 @@ object TvAccounts {
         return if (at < 0) url else scheme + rest.substring(at + 1)
     }
 
+    private val doubtRe = Regex("""^((?:[a-z][a-z0-9+.\-]*://)?(?:\[[^\]/]*\]|[^/?#:@]*)):\d*(?=[/?#])(?!//)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * 'X:digits', then a '/', a '?' or a '#', and an '@' further on, with no login before the host: a host, its port
+     * and a path or a query that holds an '@', or a user and a password that starts with digits, typed as it is
+     * (http://bob:12/34@host, http://bob:2024#Summer@host). The two cannot be told apart. A kept address is never cut
+     * on that guess (withoutLogin leaves it alone); a sign out keeps what stands before the digits and nothing else,
+     * so no part of a secret stays. Where the ':' of those digits is; -1 for an address of another shape.
+     */
+    fun doubt(url: String): Int {
+        val m = doubtRe.find(url) ?: return -1
+        return if (url.indexOf('@', m.value.length) >= 0 && withoutLogin(url) == url) m.groupValues[1].length else -1
+    }
+
     /**
      * What a sign out leaves of an account's address: no login before the host, and no query or fragment (a login can
-     * be typed there too: get.php?username=...&password=...). Digits right before a '?' or a '#' with an '@' behind
-     * them are a port and a query, or the start of a password typed as it is (http://bob:12?34@host). The two cannot
-     * be told apart, and no part of a secret stays after a sign out: those digits go too (a port is typed again).
+     * be typed there too: get.php?username=...&password=...); of a doubtful address (doubt), the host alone: its port,
+     * if that is what the digits were, is typed again. The Samsung app cuts the same (Core.signedOut).
      */
     fun signedOut(address: String): String {
+        val d = doubt(address)
+        if (d >= 0) return address.substring(0, d)
         val kept = withoutLogin(address)
         val cut = kept.indexOfFirst { it == '?' || it == '#' }
-        if (cut < 0) return kept
-        val left = kept.substring(0, cut)
-        return if (kept == address && '@' in kept.substring(cut)) left.replace(Regex(""":\d+$"""), "") else left
+        return if (cut < 0) kept else kept.substring(0, cut)
+    }
+
+    private val namedSecretRe = Regex("""(^|[;&,])[\w\-]*(pass(word|wd|phrase)?|pwd|token|secret|api[\-_]?key|key|salt|auth|sig(nature)?|user(name)?|login)=""", RegexOption.IGNORE_CASE)
+
+    /**
+     * An address that holds a login, or what may be one: before the host, in the doubtful shape, or named in its query
+     * or fragment (get.php?username=...&password=...). A query or a fragment of another kind (/web/#/home) is none.
+     */
+    fun holdsLogin(address: String): Boolean {
+        if (withoutLogin(address) != address || doubt(address) >= 0) return true
+        val cut = address.indexOfFirst { it == '?' || it == '#' }
+        if (cut < 0) return false
+        val query = address.substring(cut + 1)
+        val read = try { URLDecoder.decode(query, "UTF-8") } catch (e: Exception) { query }
+        return namedSecretRe.containsMatchIn(read.replace('?', '&').replace('#', '&'))
     }
 
     /**

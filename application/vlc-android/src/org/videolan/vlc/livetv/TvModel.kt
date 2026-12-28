@@ -214,6 +214,8 @@ class SourceConfig {
     var server = ""
     /** signed out while the stored address could not be read: its login goes when it is read (Sign out cannot open it) */
     var loginGone = false
+    /** how many times it was signed out of since the app started (not saved): an answer asked for before is not its own */
+    var signOuts = 0
     var username = ""
     /** (secret) */
     var password = ""
@@ -224,7 +226,12 @@ class SourceConfig {
     var useHeaderGuides = true
 
     /** What its account type needs, from it. */
-    fun account() = TvAccount(server, username, password, pin, key, code, url, guideUrl, token, userId, tokenUntil)
+    fun account() = TvAccount(server, username, password, pin, key, code, url, guideUrl, token, userId, tokenUntil, signOuts)
+
+    companion object {
+        /** what a sign out forgets of an account, by the names they are stored under */
+        val SIGN_IN_SECRETS = setOf("password", "pin", "key", "code", "token")
+    }
 }
 
 /** A guide of a source and what it gives: from its playlist, added by the user, found for its channels, its account's. */
