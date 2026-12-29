@@ -275,6 +275,14 @@ object LiveTv {
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
                 o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.guidesOff) s.guidesOff.add(it) } } }
+                // (signed out of on an earlier version: a guide of its server that was switched off kept its link, the
+                // login in it. A switch stays only for a link the account still has, or one that holds no login)
+                if (s.kind == "account" && s.id.isNotEmpty() && s.guidesOff.isNotEmpty()) {
+                    val gave = try {
+                        JSONObject(File(sourceDir(s.id), "account.json").readText()).optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) } }
+                    } catch (e: Exception) { null } ?: emptyList()
+                    if (s.guidesOff.removeAll { it !in s.epg && it !in gave && TvAccounts.holdsLogin(it) }) clear = true
+                }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -396,6 +404,15 @@ object LiveTv {
                             if (config.token == old.token) { config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token") }
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
+                        // another address: the guide links the server of the address before gave carry the login typed
+                        // for it, and were asked with it for as long as the new one gave no answer
+                        if (config.kind == "account" && (config.server.trim() != old.server.trim() || config.url.trim() != old.url.trim())) {
+                            forgetGuidesOff(config, config.id)
+                            states[config.id]?.let { st -> st.headerGuides = st.headerGuides.filter { it.startsWith(ACCOUNT_GUIDE) } }
+                            // (the copy on the disk too: an update that fails reads it back)
+                            val kept = File(sourceDir(config.id), "account.json")
+                            try { if (kept.exists()) kept.writeText(JSONObject(kept.readText()).put("guides", JSONArray()).toString()) } catch (e: Exception) { kept.delete() }
+                        }
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
                         config.autoGuideOff = config.autoGuideOff || old.autoGuideOff
                         // another list: the old one's copy goes (never read under the new address)
@@ -1273,11 +1290,24 @@ object LiveTv {
             it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0
             it.server = TvAccounts.signedOut(it.server)
             it.loginGone = it.unread.containsKey("server")
+            // (the guide links its server gave carry the login: the switch of one that was switched off goes with
+            // them, and so does one that could not be read, which may be such a link)
+            forgetGuidesOff(it, id)
+            it.unread.remove("guidesOff")
             it.enabled = false
             // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
             it.signOuts++
         }
         states[id]?.let { it.check = null; it.refused = false; it.error = "" }
+    }
+
+    /**
+     * the switches of the guides an account's server gave that were switched off (under the lock): their links carry
+     * its login. The one of its own guide (no link: a name) and of a guide the user added stay
+     */
+    private fun forgetGuidesOff(config: SourceConfig, id: String) {
+        val gave = states[id]?.headerGuides ?: emptyList()
+        config.guidesOff.removeAll { u -> !u.startsWith(ACCOUNT_GUIDE) && u !in config.epg && (u in gave || TvAccounts.holdsLogin(u)) }
     }
 
     /**
