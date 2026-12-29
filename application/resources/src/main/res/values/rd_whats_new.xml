@@ -3,10 +3,10 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Live TV: a list of the channels over the video. Open it from the channel\'s bar, the player\'s menu or the blue key.</item>
-        <item>Picture-in-picture: Back in the library keeps the small window playing.</item>
-        <item>Subtitles are searched online by themselves only when you say so.</item>
-        <item>The TV pages keep the language, contrast and font size you chose.</item>
-        <item>A library video shared to VLC opens again, and so does a very long link.</item>
+        <item>Cast to DLNA TVs: they are in the Cast list beside the Chromecasts, and play the videos and music on this device.</item>
+        <item>A video cast while paused stays paused, where it was.</item>
+        <item>Live TV: Sign out turns the account off and forgets its login, its channels and its guide.</item>
+        <item>Live TV: an address with a port is saved as you typed it.</item>
+        <item>Online subtitles: Addic7ed is searched in every language you chose.</item>
     </string-array>
 </resources>
