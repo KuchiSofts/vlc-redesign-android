@@ -1,6 +1,7 @@
 package org.videolan.vlc.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,10 +24,10 @@ class OnlineSubtitlesTest {
             assertEquals(2021, it.year)
             assertEquals(-1, it.season)
         }
-        // the year is not the first word: the film "2012"
-        OnlineSubtitles.parseName("2012.2009.1080p.BluRay.mkv").let {
-            assertEquals("2012", it.title)
-            assertEquals(2009, it.year)
+        // the year is not the first word: a title that is itself a number
+        OnlineSubtitles.parseName("2031.2019.1080p.Demo.mkv").let {
+            assertEquals("2031", it.title)
+            assertEquals(2019, it.year)
         }
         assertEquals("Sintel", OnlineSubtitles.parseName("Sintel.mp4").title)
         assertEquals("Big Buck Bunny", OnlineSubtitles.parseName("Big Buck Bunny (trailer).mov").title)
@@ -199,6 +200,50 @@ class OnlineSubtitlesTest {
         val clean = OnlineSubtitles.withoutAds(srt)
         assertTrue("Hello." in clean)
         assertTrue("Advertise" !in clean)
+
+        // the ad of a subtitle of one line (it stayed: fewer than three blocks were left as they came)
+        val ad = "1\n00:00:01,000 --> 00:00:05,000\nAdvertise your product or brand here\ncontact www.OpenSubtitles.org today"
+        val cue = "2\n00:00:10,000 --> 00:00:12,000\nHello."
+        assertEquals(cue, OnlineSubtitles.withoutAds("$ad\n\n$cue"))
+        assertEquals(cue, OnlineSubtitles.withoutAds("$cue\r\n\r\n$ad"))
+        assertEquals("", OnlineSubtitles.withoutAds(ad))
+        // an empty line between the subtitles, also when nothing was taken out; their own line ends stay
+        val windows = "$cue\n\n$cue".replace("\n", "\r\n")
+        assertEquals(windows.replace("\r\n\r\n", "\n\n"), OnlineSubtitles.withoutAds(windows))
+        assertEquals("$cue\n\n$cue", OnlineSubtitles.withoutAds("$cue\n \t\n$cue"))
+        // an ad whose own words hold an arrow is one subtitle still
+        assertEquals("$cue\n\n$cue", OnlineSubtitles.withoutAds("$cue\n\n$ad\n--> see it\n\n$cue"))
+        assertEquals("See opensubtitles.org", OnlineSubtitles.withoutAds("See opensubtitles.org"))
+        // line ends that do not tell the subtitles apart: one block of several, kept whole
+        for (lineEnd in listOf("\r", "\r\r\n")) {
+            val odd = "$ad\n\n$cue\n\n$cue".replace("\n", lineEnd)
+            assertEquals(odd, OnlineSubtitles.withoutAds(odd))
+        }
+    }
+
+    @Test
+    fun oneRequestForALanguage() {
+        assertEquals(listOf("pt-BR", "en", "zh-TW", "he"),
+            OnlineSubtitles.onePerLanguage(listOf("pt-BR", "en", "pt", "zh-TW", "zh", "en", "he", "")))
+        assertTrue(OnlineSubtitles.onePerLanguage(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun zipArchivesKnownByTheirEndToo() {
+        fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+        val end = bytes(0x50, 0x4B, 5, 6) + ByteArray(18)
+        assertTrue(OnlineSubtitles.isZipArchive(bytes(0x50, 0x4B, 3, 4, 20, 0)))
+        // an archive with no file in it, and one with other bytes before it
+        assertTrue(OnlineSubtitles.isZipArchive(end))
+        assertTrue(OnlineSubtitles.isZipArchive("#!/bin/sh\n".toByteArray() + end))
+        // with a comment: its length is what is left
+        val commented = bytes(0x50, 0x4B, 5, 6) + ByteArray(16) + bytes(2, 0) + "ok".toByteArray()
+        assertTrue(OnlineSubtitles.isZipArchive(commented))
+        // not one: text, the mark with bytes after it that it does not count, too short
+        assertFalse(OnlineSubtitles.isZipArchive("1\n00:00:01,000 --> 00:00:02,000\nHello.\n".toByteArray()))
+        assertFalse(OnlineSubtitles.isZipArchive(end + "more".toByteArray()))
+        assertFalse(OnlineSubtitles.isZipArchive(bytes(0x50, 0x4B, 5, 6)))
+        assertFalse(OnlineSubtitles.isZipArchive(ByteArray(0)))
     }
 
     @Test

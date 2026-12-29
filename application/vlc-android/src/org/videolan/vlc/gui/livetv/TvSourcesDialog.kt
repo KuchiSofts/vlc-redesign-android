@@ -608,7 +608,13 @@ class TvSourcesDialog : DialogFragment() {
             cfg?.let { LiveTv.checkAccount(it, { p -> view?.post { if (page == "accounts") build() } }, closing) { view?.post { if (page == "accounts") build() } } }
         }.usable(!s.checking))
         add(ctx.tvButton(getString(R.string.rd_tv_edit)) { editAccount(s.id) })
-        if (cfg != null && (cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()))
+        // (a login typed inside the address is one to sign out of too, also for a type that asks for none, and so
+        // is one inside its list's or its guide's link, or a user name alone: 0.9.19's Sign out left those; and what
+        // the keystore could not open at start, a link or a secret: it is written back as it is until signed out of)
+        if (cfg != null && (cfg.username.isNotEmpty() || cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()
+                || TvAccounts.holdsLogin(cfg.server) || TvAccounts.holdsLogin(cfg.url) || TvAccounts.holdsLogin(cfg.guideUrl)
+                || listOf("server", "url", "guideUrl").any { cfg.unread.containsKey(it) && it !in cfg.loginGone }
+                || cfg.unread.keys.any { it in SourceConfig.SIGN_IN_SECRETS }))
             add(ctx.tvButton(getString(R.string.rd_os_sign_out)) { LiveTv.signOut(s.id) })
         add(ctx.tvButton(getString(R.string.rd_tv_remove)) { LiveTv.removeSource(s.id) })
         card.addView(buttons, gap(ctx, 10f))
@@ -693,8 +699,7 @@ class TvSourcesDialog : DialogFragment() {
             if (f.name == "address" && t.ports.size > 1 || (f.name == "address" && t.ports.firstOrNull()?.let { it != 80 } == true)) {
                 val ports = TvFlow(ctx, ctx.tvPx(6f), ctx.tvPx(6f))
                 for (p in t.ports) ports.addView(ctx.tvButton(getString(R.string.rd_tv_port, p.toString())) {
-                    val host = (aFields["address"] ?: "").trim().replace(Regex("""^[a-z]+://""", RegexOption.IGNORE_CASE), "").substringBefore('/').substringBefore(':').ifEmpty { "192.168.1.20" }
-                    aFields["address"] = (if (p == 8920 || p == 443) "https://" else "http://") + host + ":" + p
+                    aFields["address"] = TvAccounts.withPort(aFields["address"] ?: "", p)
                     build()
                 }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 body.addView(ports, gap(ctx, 6f))
@@ -725,6 +730,8 @@ class TvSourcesDialog : DialogFragment() {
         footer.addView(ctx.tvButton(getString(if (editing.isNotEmpty()) R.string.rd_tv_save else R.string.rd_tv_add_source), accent = true) {
             if (missing()) { error = getString(R.string.rd_tv_fill_fields); build(); return@tvButton }
             val s = accountConfig()
+            // (saved again: on, as after a sign out, which turns it off)
+            s.enabled = true
             // a token the check took is kept with it (not when the login was changed since)
             aCheck?.takeIf { it.token.isNotEmpty() && aChecked?.account()?.sameLogin(s.account()) == true }?.let { s.token = it.token; s.userId = it.userId; s.tokenUntil = it.tokenUntil }
             LiveTv.saveSource(s)

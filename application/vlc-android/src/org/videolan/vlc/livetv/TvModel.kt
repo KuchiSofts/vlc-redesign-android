@@ -212,6 +212,11 @@ class SourceConfig {
     /** the guides the user added */
     val epg = ArrayList<String>()
     var server = ""
+    /** signed out of while these stored links ("server", "url", "guideUrl") could not be read: the login of each goes
+     *  when it is read (Sign out cannot open it). One typed anew since is no longer in it */
+    val loginGone = HashSet<String>()
+    /** how many times it was signed out of since the app started (not saved): an answer asked for before is not its own */
+    var signOuts = 0
     var username = ""
     /** (secret) */
     var password = ""
@@ -222,7 +227,12 @@ class SourceConfig {
     var useHeaderGuides = true
 
     /** What its account type needs, from it. */
-    fun account() = TvAccount(server, username, password, pin, key, code, url, guideUrl, token, userId, tokenUntil)
+    fun account() = TvAccount(server, username, password, pin, key, code, url, guideUrl, token, userId, tokenUntil, signOuts)
+
+    companion object {
+        /** what a sign out forgets of an account, by the names they are stored under */
+        val SIGN_IN_SECRETS = setOf("password", "pin", "key", "code", "token")
+    }
 }
 
 /** A guide of a source and what it gives: from its playlist, added by the user, found for its channels, its account's. */

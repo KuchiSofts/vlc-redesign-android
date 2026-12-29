@@ -40,6 +40,9 @@ private const val BYTES_PER_PROGRAMME = 110L
 private const val READ_SECONDS = 600L
 /** the guide of an account given as JSON, read by TvAccounts.guide: "account:<source id>" */
 private const val ACCOUNT_GUIDE = "account:"
+/** what a source's server gave it, as its folder keeps it: its lists, its guide links, its films' categories */
+private val GIVEN_FILES = listOf("channels.json", "playlist.m3u", "account.json", "live.json", "categories.json", "library.json",
+    "vod.json", "vod-categories.json", "series.json", "series-categories.json")
 
 const val KEY_IPTV_ENABLED = "iptv_enabled"
 const val KEY_IPTV_REFRESH = "iptv_refresh"
@@ -109,6 +112,8 @@ object LiveTv {
         /** an account's sign-in refused (an update), its last Sign in / Test */
         var refused = false
         var check: TvCheck? = null
+        /** what that Sign in / Test was asked with */
+        var checkAsked: TvAccount? = null
         var checking = false
         /** its account gives its guide as JSON (read by TvAccounts.guide) */
         var jsonGuide = false
@@ -140,6 +145,8 @@ object LiveTv {
 
     private val sources = ArrayList<SourceConfig>()
     private val states = HashMap<String, SourceState>()
+    /** the sources saved with another address, list or user (true), or another guide link alone (false): forgetMoved */
+    private val moved = HashMap<String, Boolean>()
     private val guides = HashMap<String, GuideData>()
     private var revision = 0
 
@@ -215,7 +222,7 @@ object LiveTv {
         configLoaded = false
         w.shutdownNow()
         synchronized(lock) {
-            sources.clear(); states.clear(); guides.clear()
+            sources.clear(); states.clear(); guides.clear(); moved.clear()
             // (the channels and their guide let go too: they were kept until the next start)
             lastChannels = emptyList(); isLoaded = false
             _state.value = TvState(revision = ++revision)
@@ -255,6 +262,13 @@ object LiveTv {
                 s.url = s.read("url", o.optString("url"), TvNet::decrypt)
                 o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.epg) s.epg.add(it) } } }
                 s.server = s.read("server", o.optString("server"), TvNet::unseal)
+                val serverRead = s.server
+                // (signed out of while it could not be read: the login goes now that it can; kept for the next start else)
+                val gone = o.optJSONArray("loginGone")?.let { g -> (0 until g.length()).map { g.optString(it) } } ?: emptyList()
+                if ("server" in gone) {
+                    if (s.unread.containsKey("server")) s.loginGone.add("server")
+                    else { s.server = TvAccounts.signedOut(s.server); clear = true }
+                }
                 clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
                 s.username = o.optString("username")
                 s.password = s.read("password", o.optString("password"), TvNet::decrypt)
@@ -270,6 +284,22 @@ object LiveTv {
                 s.userId = o.optString("userId")
                 s.tokenUntil = o.optLong("tokenUntil")
                 o.optJSONArray("guidesOff")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("guidesOff", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.guidesOff) s.guidesOff.add(it) } } }
+                // (signed out of on an earlier version: a guide of its server that was switched off kept its link, the
+                // login in it. A switch stays only for a link the account still has, or one that holds no login)
+                if (s.kind == "account" && s.id.isNotEmpty() && s.guidesOff.isNotEmpty()) {
+                    val gave = try {
+                        JSONObject(File(sourceDir(s.id), "account.json").readText()).optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) } }
+                    } catch (e: Exception) { null } ?: emptyList()
+                    val kept = TvAccounts.guidesOffKept(s.guidesOff, s.epg + gave + s.guideUrl + (ACCOUNT_GUIDE + s.id), emptyList())
+                    if (kept.size != s.guidesOff.size) { s.guidesOff.clear(); s.guidesOff.addAll(kept); clear = true }
+                }
+                if (s.kind == "account") {
+                    // (signed out of while its list's or its guide's link could not be read: as its address above)
+                    if ("url" in gone) { if (s.unread.containsKey("url")) s.loginGone.add("url") else { s.url = TvAccounts.signedOut(s.url); clear = true } }
+                    if ("guideUrl" in gone) { if (s.unread.containsKey("guideUrl")) s.loginGone.add("guideUrl") else { s.guideUrl = TvAccounts.signedOut(s.guideUrl); clear = true } }
+                    // (by the address as it was stored: the login that name was made of is cut by now)
+                    TvAccounts.nameWithoutLogin(s.name, serverRead).let { if (it != s.name) { s.name = it; clear = true } }
+                }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
                     s.autoGuide = AutoGuide(a.optInt("found"), a.optInt("total"), g, a.optLong("at"))
@@ -298,7 +328,7 @@ object LiveTv {
     @Volatile private var configLoaded = false
 
     /** an address with a login in it: http://user:password@host, http://host/get.php?username=...&password=... */
-    private fun holdsLogin(address: String) = '@' in address || '?' in address
+    private fun holdsLogin(address: String) = '@' in address || '?' in address || '#' in address
 
     /** (a full storage must not close the app, whichever thread saves: the file of before stays) */
     private fun saveConfig() = guarded { synchronized(configFile) { writeConfig() } }
@@ -309,6 +339,9 @@ object LiveTv {
     private fun writeConfig() {
         val a = JSONArray()
         synchronized(lock) {
+            // (the add-on switched off meanwhile: its list is empty by now, and a job that still ran wrote that over
+            // every source the user has)
+            if (!configLoaded) return
             for (s in sources) a.put(JSONObject().apply {
                 put("id", s.id); put("name", s.name); put("kind", s.kind)
                 // the secrets encrypted by the keystore: a playlist's or a guide's link often holds a token, a server's
@@ -323,6 +356,11 @@ object LiveTv {
                 put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) } + (s.unread["guidesOff"] ?: emptyList())))
                 s.autoGuide?.let { a -> put("autoGuide", JSONObject().put("found", a.found).put("total", a.total).put("guides", JSONArray(a.guides)).put("at", a.at)) }
                 put("autoGuideOff", s.autoGuideOff)
+                // (signed out of while a link could not be read: for as long as that one is in the file. A link typed
+                // anew since was written above, and is not the one the sign out meant: its login was cut at the next
+                // start, a sign-in just typed)
+                s.loginGone.retainAll(s.unread.keys)
+                if (s.loginGone.isNotEmpty()) put("loginGone", JSONArray(s.loginGone.sorted()))
             })
         }
         dataDir.mkdirs()
@@ -340,7 +378,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread)
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone.addAll(s.loginGone); c.signOuts = s.signOuts
     }
 
     /**
@@ -355,9 +393,10 @@ object LiveTv {
             publish()
             // (kept on disk now, not once the update under way is done)
             Thread({ saveConfig() }, "LiveTv-save").start()
-            post { refreshNow(listOf(config.id), true) }
+            post { forgetMoved(config.id); refreshNow(listOf(config.id), true) }
         } else post {
             if (!putSource(config)) return@post
+            forgetMoved(config.id)
             saveConfig()
             publish()
             refreshNow(listOf(config.id), true)
@@ -379,18 +418,54 @@ object LiveTv {
                 } else {
                     val i = sources.indexOfFirst { it.id == config.id }
                     if (i >= 0) {
-                        // the password (PIN, key, code) stays when the field was left empty
                         val old = sources[i]
-                        if (config.password.isEmpty()) config.password = old.password
-                        if (config.pin.isEmpty()) config.pin = old.pin
-                        if (config.key.isEmpty()) config.key = old.key
-                        if (config.code.isEmpty()) config.code = old.code
+                        if (config.kind != old.kind) {
+                            // another kind (the form's switch between a list and an Xtream account): what the kind
+                            // before was signed in with is not this one's. The server, user name and password of the
+                            // Xtream account stayed in the file for as long as the source was there, and so did the
+                            // list's link, often with a token, under the account. No field left empty takes a kept one
+                            if (config.kind == "m3u") { config.server = ""; config.username = ""; config.password = ""; config.unread.remove("server"); config.unread.remove("password") }
+                            if (config.kind == "xtream") { config.url = ""; config.unread.remove("url") }
+                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
+                        } else {
+                            // the password (PIN, key, code) stays when the field was left empty
+                            if (config.password.isEmpty()) config.password = old.password
+                            if (config.pin.isEmpty()) config.pin = old.pin
+                            if (config.key.isEmpty()) config.key = old.key
+                            if (config.code.isEmpty()) config.code = old.code
+                        }
                         // a sign-in of another account, or another server: its token let go
                         // (but not the one its own sign-in just gave it)
                         if (!config.account().sameLogin(old.account())) {
                             if (config.token == old.token) { config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token") }
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
+                        // another address, list, user or secret: what the server before gave is not this one's
+                        // (TvAccounts.forgets). Its guide links carry the login typed for it and were asked with it,
+                        // and its channels (a token in their links) were shown, for as long as the new one gave no
+                        // answer. Another guide link alone: the guide links go, the channels stay. A name typed again:
+                        // nothing goes (the switch of a guide its server gave went at every save). Here what is in
+                        // memory and on the disk: the app closed before the job the save posts, and the next start
+                        // showed the lists of the server before under the new address. What an update on its way
+                        // writes back meanwhile, in that job (forgetMoved)
+                        val forgets = TvAccounts.forgets(config.kind, config.account(), old.account(), old.kind)
+                        if (forgets != TvForget.NOTHING) {
+                            val all = forgets == TvForget.ALL
+                            forgetGuidesOff(config, states[config.id]?.headerGuides ?: emptyList())
+                            states[config.id]?.let { st ->
+                                st.headerGuides = st.headerGuides.filter { it.startsWith(ACCOUNT_GUIDE) }
+                                // (the films of the account before; the answer of a Sign in asked with another login)
+                                if (all) { st.hasVod = false; st.hasSeries = false }
+                                if (all && st.checkAsked?.sameLogin(config.account()) != true) st.check = null
+                            }
+                            if (all) drop(config.id)
+                            moved[config.id] = all || moved[config.id] == true
+                            forgetFiles(config.id, all)
+                        }
+                        // (a link typed anew is not the one a sign out could not read)
+                        if (config.server.isNotEmpty()) config.loginGone.remove("server")
+                        if (config.url.isNotEmpty()) config.loginGone.remove("url")
+                        if (config.guideUrl.isNotEmpty()) config.loginGone.remove("guideUrl")
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
                         config.autoGuideOff = config.autoGuideOff || old.autoGuideOff
                         // another list: the old one's copy goes (never read under the new address)
@@ -401,6 +476,33 @@ object LiveTv {
                 }
             }
             return true
+    }
+
+    /**
+     * What the server before gave a source saved with another address, list or user (putSource): off the disk, and
+     * out of memory once more. On the worker, behind an update on its way: that one may have written both back
+     * between its last look at the source and its end.
+     */
+    private fun forgetMoved(id: String) {
+        val all = synchronized(lock) {
+            val all = moved.remove(id) ?: return
+            states[id]?.let { st -> st.headerGuides = st.headerGuides.filter { it.startsWith(ACCOUNT_GUIDE) } }
+            if (all) drop(id)
+            all
+        }
+        forgetFiles(id, all)
+        if (all) publish()
+    }
+
+    /** what a source's server gave it, off the disk: all of it, or (another guide link alone) its guide links */
+    private fun forgetFiles(id: String, all: Boolean) {
+        val dir = sourceDir(id)
+        if (all) for (name in GIVEN_FILES) File(dir, name).delete()
+        else {
+            // (the links the server gave, the copy an update that fails reads back)
+            val kept = File(dir, "account.json")
+            try { if (kept.exists()) kept.writeText(JSONObject(kept.readText()).put("guides", JSONArray()).toString()) } catch (e: Exception) { kept.delete() }
+        }
     }
 
     /** A guide added to a source (the catalog's Guides, Add a Link > Guide): on its row at once. */
@@ -492,9 +594,15 @@ object LiveTv {
         for (s in list) {
             val st = SourceState()
             // (one never downloaded is refreshDue's, after the others show: a server that is off held them all for 20 s)
-            if (playlistFile(s).exists()) loadPlaylist(s, false, st)
+            // (signed out of, edited or removed while its kept list was read: that one is left out, and the others
+            // are still read; the start ended there, with no channels for them and no guide until the next update)
+            try {
+                if (playlistFile(s).exists()) loadPlaylist(s, false, st)
+            } catch (e: CancelledException) {
+                if (quit.get()) throw e
+            }
             if (s.autoGuide != null) st.autoKeys = readAutoKeys(s.id)
-            synchronized(lock) { states[s.id] = st }
+            synchronized(lock) { if (sources.any { it.id == s.id }) states[s.id] = st }
         }
         // the channels show at once from the stored lists; their guide fills in as it is read (a guide read again from
         // its file took 10 s to minutes, the TV page empty all that time)
@@ -624,12 +732,17 @@ object LiveTv {
 
     private fun loadXtream(cfg: SourceConfig, download: Boolean, st: SourceState, dir: File): Boolean {
         val account = Xtream.Account(cfg.server, cfg.username, cfg.password)
+        // (saved with another server or login, removed or switched off while its server answered: nothing of that
+        // answer is kept or shown, as for an account. The channels of the server before came back under the new
+        // address, and its guide was then asked with the login before)
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.server == cfg.server && it.username == cfg.username && it.password == cfg.password } }) throw CancelledException() }
         val infoFile = File(dir, "account.json")
         val catsFile = File(dir, "categories.json")
         val liveFile = File(dir, "live.json")
         if (download || !liveFile.exists()) {
             try {
                 val info = TvNet.fetch(app, Xtream.apiUrl(account), quit, 1 shl 20)
+                stillAsked()
                 val parsed = Xtream.parseAccountInfo(info)
                 if (!parsed.authenticated) {
                     st.error = parsed.error
@@ -653,6 +766,7 @@ object LiveTv {
                 if (!liveFile.exists()) return false
             }
         }
+        stillAsked()
         if (!liveFile.exists()) return false
         val info = Xtream.parseAccountInfo(if (infoFile.exists()) infoFile.readText() else "{}")
         val cats = Xtream.parseCategories(if (catsFile.exists()) catsFile.readText() else "[]")
@@ -674,10 +788,17 @@ object LiveTv {
         val json = accountIsJson(cfg)
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
         val asked = cfg.account()
+        val askedUrl = cfg.url
+        val askedGuide = cfg.guideUrl
         val auth = TvAccounts.authOf(cfg.accountType, asked)
+        // (signed out of, edited or removed while its server answered, or just before: nothing of that answer is
+        // kept, and the lists it had are not shown again; a refused sign-in fell back to them, the old token inside)
+        // (its link too: the list of the link typed before was written back under the new one)
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.url == askedUrl && it.guideUrl == askedGuide && it.account().sameLogin(asked) } }) throw CancelledException() }
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
+                stillAsked()
                 if (json) file.writeText(channelsJson(loaded.channels).toString()) else file.writeText(loaded.playlist)
                 File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides.map { TvNet.seal(it) })).put("jsonGuide", loaded.jsonGuide).toString())
                 st.error = ""
@@ -686,7 +807,7 @@ object LiveTv {
                 if (loaded.token.isNotEmpty() && (loaded.token != cfg.token || loaded.userId != cfg.userId)) {
                     synchronized(lock) {
                         // (edited meanwhile: the token is the old account's)
-                        sources.firstOrNull { it.id == cfg.id && it.account().sameLogin(asked) }?.let {
+                        sources.firstOrNull { it.id == cfg.id && it.enabled && it.account().sameLogin(asked) }?.let {
                             it.token = loaded.token; it.userId = loaded.userId.ifEmpty { it.userId }
                             if (loaded.tokenUntil > 0) it.tokenUntil = loaded.tokenUntil
                         }
@@ -704,6 +825,7 @@ object LiveTv {
                 if (!file.exists()) return false
             }
         }
+        stillAsked()
         val info = try { JSONObject(File(dir, "account.json").readText()) } catch (e: Exception) { JSONObject() }
         st.jsonGuide = info.optBoolean("jsonGuide", json)
         val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) }.filter { it.isNotEmpty() } } ?: emptyList()
@@ -829,8 +951,9 @@ object LiveTv {
         if (filter.keys.isNotEmpty()) for (w in wanted) {
             if (quit.get()) return
             if (update.get()) { stopped = true; keepAsItWas(w.url); continue }
-            // its source removed meanwhile: nothing downloaded or read for it
-            if (synchronized(lock) { sources.none { it.id == w.sourceId } }) { stopped = true; continue }
+            // its source removed, signed out of or switched off meanwhile, or the link no longer a guide of any source
+            // that is on (its server gave it with the login of before): nothing downloaded or read for it
+            if (synchronized(lock) { sources.none { it.id == w.sourceId } || sources.none { s -> s.enabled && w.url in guideUrlsOf(s, states[s.id]) } }) { stopped = true; continue }
             val base = TvNet.hashOf(w.url)
             val path = File(dir, "$base.xmltv")
             // the last whole guide, set aside while a new one comes and reads (back in place if the app stopped then:
@@ -1145,14 +1268,17 @@ object LiveTv {
 
     /** the account of a guide that asks for its sign-in (an M3U with a sign-in, Tvheadend) */
     private fun guideAuthOf(sourceId: String, url: String): TvAuth? {
-        val s = synchronized(lock) { sources.firstOrNull { it.id == sourceId } } ?: return null
+        // (signed out of or switched off meanwhile: it has no sign-in to give)
+        val s = synchronized(lock) { sources.firstOrNull { it.id == sourceId && it.enabled } } ?: return null
         if (s.kind != "account" || url !in (synchronized(lock) { states[sourceId]?.headerGuides } ?: emptyList())) return null
         return TvAccounts.authOf(s.accountType, s.account())
     }
 
     /** an account's JSON guide written as XMLTV where the guides' index reads it */
     private fun accountGuide(sourceId: String, path: File, days: Int) {
-        val s = synchronized(lock) { sources.firstOrNull { it.id == sourceId }?.let { copyOf(it) } } ?: return
+        // (signed out of or switched off while the update ran: not asked, and no sign-in made for it. An account with
+        // no password signed itself in again here, its guide still on the update's list)
+        val s = synchronized(lock) { sources.firstOrNull { it.id == sourceId && it.enabled }?.let { copyOf(it) } } ?: return
         val channels = synchronized(lock) {
             if (s.accountType == "schedulesdirect") states.filterKeys { k -> sources.any { it.id == k && it.enabled } }.values.flatMap { it.channels }
             else states[sourceId]?.channels ?: emptyList()
@@ -1172,7 +1298,7 @@ object LiveTv {
         // a token it took (Schedules Direct's lasts a day)
         if (a.token.isNotEmpty() && a.token != s.token) {
             synchronized(lock) {
-                sources.firstOrNull { it.id == sourceId && it.account().sameLogin(s.account()) }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
+                sources.firstOrNull { it.id == sourceId && it.enabled && it.account().sameLogin(s.account()) }?.let { it.token = a.token; it.userId = a.userId.ifEmpty { it.userId }; if (a.tokenUntil > 0) it.tokenUntil = a.tokenUntil }
             }
             saveConfig()
         }
@@ -1201,7 +1327,9 @@ object LiveTv {
                 TvCheck(TvCheckState.NO_ANSWER)
             }
             synchronized(lock) {
-                states[id]?.let { it.checking = false; it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED }
+                // (signed out of meanwhile: what the server said of the old sign-in is not shown on its row)
+                val signedOut = kept != null && sources.firstOrNull { it.id == id }?.signOuts != kept.signOuts
+                states[id]?.let { it.checking = false; if (!signedOut) { it.check = r; it.checkAsked = a; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED } }
                 if (forKept && r.token.isNotEmpty()) sources.firstOrNull { it.id == id && it.account().sameLogin(kept!!.account()) }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
             }
             if (forKept && r.token.isNotEmpty()) post { saveConfig() }
@@ -1210,16 +1338,86 @@ object LiveTv {
         }.start()
     }
 
-    /** Sign out: an account's secrets and token forgotten (it stays, refused until signed in again). */
+    /**
+     * Sign out: an account's secrets and token forgotten, a login typed inside its address too. It is off afterwards,
+     * until it is turned on or saved again, as on the desktop: nothing asks its server meanwhile (an account with no
+     * password signed itself in again at the next update).
+     */
     fun signOut(id: String) {
-        post {
-            synchronized(lock) {
-                sources.firstOrNull { it.id == id }?.let { it.unread.keys.removeAll(setOf("password", "pin", "key", "code", "token")); it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0 }
-                states[id]?.let { it.check = null; it.refused = false }
-            }
-            saveConfig()
+        // (at once, as removeSource: an update in progress keeps the worker, and the app closed meanwhile would lose it)
+        val now = configLoaded
+        // (an update of it on its way stops here: the guide it is downloading is asked with the login it started with)
+        if (synchronized(lock) { states[id]?.busy == true }) stopUpdate()
+        if (now) {
+            synchronized(lock) { forget(id); drop(id) }
             publish()
+            // (its lists hold the token in their addresses: off the disk now too, unless it is on again by then)
+            Thread({
+                saveConfig()
+                if (synchronized(lock) { sources.none { it.id == id && it.enabled } }) sourceDir(id).deleteRecursively()
+            }, "LiveTv-save").start()
         }
+        post {
+            // (the account itself once only: a sign in typed since is a new one, and what it reads comes after this.
+            // What an update on its way read with the old login is dropped here, behind it)
+            synchronized(lock) {
+                if (!now) forget(id)
+                drop(id)
+                // (an update on its way was refused or failed since: an account that is off has nothing to say. The
+                // answer of a Sign in or a Test pressed since the sign out stays: it is that press's own)
+                if (sources.none { it.id == id && it.enabled }) states[id]?.let { it.refused = false; it.error = "" }
+            }
+            if (!now) saveConfig()
+            sourceDir(id).deleteRecursively()
+            loadGuides(false, emptyList())
+            rebuild()
+            publish()
+            // (what the stop above cut off for the other sources, as after a source is removed)
+            refreshDue()
+        }
+    }
+
+    /** what a sign out forgets of an account (under the lock) */
+    private fun forget(id: String) {
+        sources.firstOrNull { it.id == id }?.let {
+            it.unread.keys.removeAll(SourceConfig.SIGN_IN_SECRETS)
+            it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0
+            it.server = TvAccounts.signedOut(it.server)
+            // (a login typed inside its list's or its guide's link is a password as well, and so is its user's name:
+            // an account with no password was signed in again with the name alone)
+            if (it.kind == "account") { it.url = TvAccounts.signedOut(it.url); it.guideUrl = TvAccounts.signedOut(it.guideUrl) }
+            it.username = ""
+            it.loginGone.clear()
+            for (k in listOf("server", "url", "guideUrl")) if (it.unread.containsKey(k) && (k == "server" || it.kind == "account")) it.loginGone.add(k)
+            // (the guide links its server gave carry the login: the switch of one that was switched off goes with
+            // them, and so does one that could not be read, which may be such a link)
+            forgetGuidesOff(it, states[id]?.headerGuides ?: emptyList())
+            it.unread.remove("guidesOff")
+            it.enabled = false
+            // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
+            it.signOuts++
+        }
+        states[id]?.let { it.check = null; it.checkAsked = null; it.refused = false; it.error = "" }
+    }
+
+    /**
+     * the switches of the guides a source's server gave that were switched off (`gave`; under the lock): their links
+     * carry its login. The one of its own guide (no link: a name), of the guide link typed for it and of a guide the
+     * user added stay (TvAccounts.guidesOffKept)
+     */
+    private fun forgetGuidesOff(config: SourceConfig, gave: List<String>) {
+        val kept = TvAccounts.guidesOffKept(config.guidesOff, config.epg + config.guideUrl + (ACCOUNT_GUIDE + config.id), gave)
+        if (kept.size != config.guidesOff.size) { config.guidesOff.clear(); config.guidesOff.addAll(kept) }
+    }
+
+    /**
+     * the lists an account read with its login (under the lock): its channels and the guide links its server gave
+     * hold it in their addresses. Gone here and from the list that is shown; a sign in reads them again
+     */
+    private fun drop(id: String) {
+        states[id]?.let { it.channels = emptyList(); it.headerGuides = emptyList() }
+        lastChannels = lastChannels.filter { it.sourceId != id }
+        ++revision
     }
 
     /** The TV servers of this network (TvDiscovery), not added yet. */

@@ -68,6 +68,19 @@ class TvAccountsTest {
         assertEquals("http://box:8866", TvAccounts.address("box", "nextpvr"))
         assertEquals("http://[fe80::1]:8089", TvAccounts.address("http://[fe80::1]", "channelsdvr"))
         assertEquals("", TvAccounts.address("  ", "jellyfin"))
+        // a login typed before the host: the type's port goes after the host
+        assertEquals("http://bob:pw@192.0.2.5:8096", TvAccounts.address("http://bob:pw@192.0.2.5", "jellyfin"))
+        assertEquals("http://bob:p@ss@tvh.home:9981", TvAccounts.address("bob:p@ss@tvh.home/", "tvheadend"))
+        assertEquals("http://bob:pw@192.0.2.5:8000", TvAccounts.address("http://bob:pw@192.0.2.5:8000", "jellyfin"))
+        // a password with a '/', a '?' or a '#' typed as it is: the port goes after the host all the same; no host, no port
+        assertEquals("http://bob:pa/ss@192.0.2.5:8096", TvAccounts.address("http://bob:pa/ss@192.0.2.5", "jellyfin"))
+        assertEquals("http://bob:pw?1@tvh.home:9981", TvAccounts.address("http://bob:pw?1@tvh.home", "tvheadend"))
+        assertEquals("http://bob:pw#1@[fe80::1]:8089", TvAccounts.address("bob:pw#1@[fe80::1]", "channelsdvr"))
+        assertEquals("http://bob:pw@", TvAccounts.address("http://bob:pw@", "tvheadend"))
+        assertEquals("http://192.0.2.5:8089/web/user@mail.example", TvAccounts.address("http://192.0.2.5/web/user@mail.example", "channelsdvr"))
+        // (a login behind a login: the port goes after the host, not inside the login)
+        assertEquals("http://bob@mail.example:pa/ss@tv.example:8096", TvAccounts.address("http://bob@mail.example:pa/ss@tv.example", "jellyfin"))
+        assertEquals("http://bob:p@ss:w/rd@tvh.home:9981", TvAccounts.address("bob:p@ss:w/rd@tvh.home", "tvheadend"))
     }
 
     @Test
@@ -343,5 +356,177 @@ class TvAccountsTest {
         assertEquals(TvCheckState.REFUSED, TvAccounts.stateOf(TvAnswer(403, "")))
         try { TvAccounts.load("jellyfin", TvAccount(address = "http://jf")); fail() } catch (e: TvAccountException) { assertTrue(e.refused) }
         assertNotNull(TvAccounts.withCredentials("http://a/b", "u@x", "p:w").let { assertEquals("http://u%40x:p%3Aw@a/b", it); it })
+    }
+
+    /** What a sign out leaves of an address: no login typed inside it, and nothing else of it changed. */
+    @Test
+    fun anAddressWithoutItsLogin() {
+        for ((typed, left) in listOf(
+            "http://bob:hunter22@tv.example:9981" to "http://tv.example:9981", "bob:hunter22@192.0.2.5:8096/x" to "192.0.2.5:8096/x",
+            "http://bob:p@ss@tv.example/" to "http://tv.example/", "http://bob:pw?34@tv.example" to "http://tv.example",
+            "http://bob:pw#34@tv.example/a" to "http://tv.example/a", "http://tv.example:9981/path?mail=a@b" to "http://tv.example:9981/path?mail=a@b",
+            // digits after the ':' are a port: an address with no login keeps its host, whatever follows
+            "http://tv.example:9981?x@y" to "http://tv.example:9981?x@y", "http://tv.example:9981#a@b" to "http://tv.example:9981#a@b",
+            "http://tv.example:8080#a=b?c@d" to "http://tv.example:8080#a=b?c@d", "http://[::1]:8080?x@y" to "http://[::1]:8080?x@y",
+            // a password with a '/' typed as it is; an empty user; only an '@'; a login before an IPv6 host; a scheme in capitals
+            "http://bob:pa/ss@tv.example/x" to "http://tv.example/x", "http://@tv.example" to "http://tv.example", "@" to "",
+            "http://bob:pw@[2001:db8::1]:8080/x" to "http://[2001:db8::1]:8080/x", "HTTP://bob:pw@tv.example" to "HTTP://tv.example",
+            "http://bob%40mail:pw@tv.example" to "http://tv.example",
+            // a password that starts with digits and holds a '?' typed as it is cannot be told from a port and a query:
+            // a kept address is never cut on a guess
+            "http://bob:12?34@tv.example" to "http://bob:12?34@tv.example",
+            "http://tv.example?x@y" to "http://tv.example?x@y", "http://bob:hunter22@tv.example?mail=a@b" to "http://tv.example?mail=a@b",
+            "http://[2001:db8::1]:8080" to "http://[2001:db8::1]:8080", "" to "",
+            // a password that holds a '?' or a '#', with a '=' behind it too; an '@' of the query after a login or a port
+            "http://bob:pw?a=b@tv.example" to "http://tv.example", "http://bob:pw#a=b@tv.example" to "http://tv.example",
+            "http://bob:hunter22@tv.example?x@y" to "http://tv.example?x@y", "http://tv.example:9981?mail=a@b" to "http://tv.example:9981?mail=a@b",
+            "http://[::1]?x@y" to "http://[::1]?x@y", "http://[2001:db8::1]:8080/x@y" to "http://[2001:db8::1]:8080/x@y",
+            "http://tv.example:9981/live/bob@mail.example/1.ts" to "http://tv.example:9981/live/bob@mail.example/1.ts"))
+            assertEquals(typed, left, TvAccounts.withoutLogin(typed))
+        // a sign out cuts the query and the fragment too: a login can be typed there
+        for ((typed, left) in listOf(
+            "http://tv.example/get.php?username=bob&password=hunter22" to "http://tv.example/get.php",
+            "http://bob:hunter22@tv.example:9981?token=abc" to "http://tv.example:9981", "http://tv.example:9981?x=1" to "http://tv.example:9981",
+            // (a port for sure: the login stood before the host, or no '@' follows it)
+            "http://bob:hunter22@tv.example:9981?x@y" to "http://tv.example:9981", "http://bob:pa/ss@tv.example:9981/x" to "http://tv.example:9981/x",
+            "http://tv.example:9981/web/#/home" to "http://tv.example:9981/web/",
+            "http://tv.example:9981" to "http://tv.example:9981", "http://bob:pw?a=b@tv.example" to "http://tv.example", "" to "",
+            // digits, then a '/', a '?' or a '#', and an '@' behind them: a port and a path or a query, or the start of
+            // a password. No part of a secret stays after a sign out: the host alone is kept in both readings
+            "http://bob:12?34@tv.example" to "http://bob", "http://bob:2024#Summer@tv.example" to "http://bob",
+            "http://bob:12/34@tv.example" to "http://bob", "bob:12/34@tv.example" to "bob",
+            "http://tv.example:9981?x@y" to "http://tv.example", "http://tv.example:9981#x@y" to "http://tv.example",
+            "http://tv.example:9981/path?mail=a@b" to "http://tv.example", "http://tv.example:9981/live/bob@mail.example" to "http://tv.example",
+            "http://[::1]:8080?x@y" to "http://[::1]", "http://host:?x@y" to "http://host",
+            // (the '//' of a scheme is no path behind an empty port; a ':' inside a path is no port)
+            "http://tv.example?x@y" to "http://tv.example", "http://h/a:80?x@y" to "http://h/a:80",
+            // (a '//' behind the digits is the same doubt)
+            "http://bob:12//34@tv.example" to "http://bob",
+            // a login before the host and a path with an '@' behind the port: the port is one for sure and stays, the
+            // path goes (it would be the doubtful shape from then on); with no port the path is no doubt and stays
+            "http://bob:pw@tv.example:9981/live/a@b" to "http://tv.example:9981", "http://bob:pw@tv.example/live/a@b" to "http://tv.example/live/a@b",
+            // (no host: left as it was typed)
+            "http://:80/x@y" to "http://:80/x@y",
+            // (a login behind a login; brackets that are no IPv6 host: a '?' inside them starts the query)
+            "http://bob:p@ss:w/rd@tv.example" to "http://tv.example", "http://[x?pw]:80/a@b" to "http://[x",
+            // (a user's name that is an e-mail address, the password with a '/' or a '?' typed as it is; a second port)
+            "http://bob@mail.example:pa/ss@tv.example:8096" to "http://tv.example:8096", "http://bob@mail.example:pa?ss@tv.example" to "http://tv.example",
+            "http://bob:pw@tv.example:9981:1/x@y" to "http://y",
+            // (a name alone before the host, digits and a path with an '@': the digits can be the start of its
+            // password, so they go too)
+            "http://bob@mail.example:2024/Summer@tv.example:8096" to "http://mail.example", "http://bob@tv.example:9981/live/a@b" to "http://tv.example",
+            // (the '@' further on can stand behind a '?' or a '#' as well; after a login with a password the port
+            // stays and the path goes)
+            "http://bob@mail.example:2024?Summer@tv.example" to "http://mail.example", "http://bob@mail.example:2024#Summer@tv.example" to "http://mail.example",
+            "http://bob@mail.example:7741/Sx1?Sx2@tv.example" to "http://mail.example", "http://bob:pw@tv.example:8096/a?x=b@c" to "http://tv.example:8096",
+            "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
+            assertEquals(typed, left, TvAccounts.signedOut(typed))
+            // what it leaves is left as it is by a second sign out, and is no address to sign out of (the button goes)
+            assertEquals(typed, left, TvAccounts.signedOut(left))
+            assertFalse(typed, TvAccounts.holdsLogin(left))
+        }
+        // a kept address is never cut on that guess
+        assertEquals("http://bob:12/34@tv.example", TvAccounts.withoutLogin("http://bob:12/34@tv.example"))
+        // an address to sign out of: a login before the host, the doubtful shape, a query (a login, a token or a code
+        // under any name), a login or a secret named in the fragment. A fragment of another kind is none, a '?' inside it too
+        for ((typed, holds) in listOf(
+            "http://bob:pw@tv.example" to true, "http://bob:12?34@tv.example" to true, "http://bob:12/34@tv.example" to true, "http://tv.example:9981?x@y" to true,
+            "http://bob:12//34@tv.example" to true,
+            "http://tv.example/get.php?username=bob&password=pw" to true, "http://tv.example:9981?token=abc" to true, "http://tv.example/#key=abc" to true,
+            "http://tv.example/x?a=1&pass%77ord=pw" to true, "http://tv.example?pin=1234" to true, "http://tv.example/x?sid=abc#/home" to true,
+            "http://tv.example:9981/path?page=2" to true, "http://tv.example/#/x?token=abc" to true, "http://tv.example/#a=%zz&token=abc" to true,
+            // (an escape cut short before a '&': the fragment is read as typed, the '&' is not taken for a part of it)
+            "http://tv.example/#x=%z&token=abc" to true,
+            "http://192.0.2.4:8096/web/#/home" to false, "http://192.0.2.4:8096/web/#/home?tab=2" to false, "http://tv.example:9981" to false,
+            "http://tv.example/live/a@b" to false, "http://:80/x@y" to false,
+            "http://[2001:db8::1]:8080/x" to false, "" to false))
+            assertEquals(typed, holds, TvAccounts.holdsLogin(typed))
+        // an answer asked for before a sign out is not the account's own afterwards, also with no password to tell them apart
+        val before = TvAccount(address = "http://tv.example", username = "bob")
+        assertTrue(before.sameLogin(TvAccount(address = "http://tv.example", username = "bob")))
+        assertFalse(before.sameLogin(TvAccount(address = "http://tv.example", username = "bob", signOuts = 1)))
+    }
+
+    @Test
+    fun theHostIsReadBehindTheLogin() {
+        // the host that names an account and that says which channel links get its sign-in: never a part of a password
+        for ((url, host) in listOf(
+            "http://bob:p@ssw0rd@tvh.home:9981" to "tvh.home", "http://bob:pw@TVH.home:9981/x" to "tvh.home",
+            "http://bob:p@ss:w/rd@tvh.home" to "tvh.home", "http://tvh.home:9981/live/a@b" to "tvh.home",
+            "http://tvh.home" to "tvh.home", "http://bob@tvh.home/playlist" to "tvh.home",
+            // (an IPv6 host whole: two of them are not the same host)
+            "http://[2001:db8::1]:9981/x" to "[2001:db8::1]", "http://bob:pw@[2001:db8::2]/x" to "[2001:db8::2]",
+            "tvh.home:9981" to "", "" to ""))
+            assertEquals(url, host, TvAccounts.hostOf(url))
+        // the name the form made up to 0.9.19 of an address whose password holds an '@': the end of the password out of it
+        for ((name, left) in listOf(
+            "Tvheadend \u00b7 ssw0rd@tvh.home" to "Tvheadend \u00b7 tvh.home", "Tvheadend \u00b7 tvh.home" to "Tvheadend \u00b7 tvh.home",
+            // (a name the user typed is theirs, also one that ends in the host)
+            "Tvheadend \u00b7 kids@tvh.home" to "Tvheadend \u00b7 kids@tvh.home", "Tvheadend \u00b7 p@ssw0rd@tvh.home" to "Tvheadend \u00b7 p@ssw0rd@tvh.home",
+            "Tvheadend \u00b7 SSW0RD@tvh.home" to "Tvheadend \u00b7 SSW0RD@tvh.home",
+            "Den" to "Den", "bob@tvh.home" to "bob@tvh.home", "ssw0rd@tvh.home" to "ssw0rd@tvh.home", "Den \u00b7 upstairs" to "Den \u00b7 upstairs", "" to ""))
+            assertEquals(name, left, TvAccounts.nameWithoutLogin(name, "http://bob:p@Ssw0rd@TVH.home:9981"))
+        // (a password with an '@' and a ':' behind it: what stood before the ':' was the name's host)
+        assertEquals("Tvheadend \u00b7 tvh.home", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 ss", "http://bob:p@ss:w/rd@tvh.home"))
+        // (an address with no login, or a login without an '@' in it, made no such name)
+        for (server in listOf("http://tvh.home:9981", "http://bob:pw@tvh.home:9981", ""))
+            assertEquals(server, "Tvheadend \u00b7 ssw0rd@tvh.home", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 ssw0rd@tvh.home", server))
+        // the form's port buttons: the port behind the host, a login before it and a path behind it kept
+        for ((typed, left) in listOf(
+            "192.0.2.5" to "http://192.0.2.5:8096", "http://192.0.2.5:8920/web" to "http://192.0.2.5:8096/web",
+            "http://bob:hunter22@192.0.2.5" to "http://bob:hunter22@192.0.2.5:8096", "https://bob:p@ss@[2001:db8::1]:1/x" to "http://bob:p@ss@[2001:db8::1]:8096/x",
+            " tvh.home:9981 " to "http://tvh.home:8096", "" to "http://192.168.1.20:8096"))
+            assertEquals(typed, left, TvAccounts.withPort(typed, 8096))
+        assertEquals("https://bob:pw@tvh.home:8920/jellyfin", TvAccounts.withPort("http://bob:pw@tvh.home/jellyfin", 8920))
+    }
+
+    @Test
+    fun whatASourceSavedAgainForgets() {
+        fun jf() = TvAccount(address = "http://jf:8096", username = "ann", password = "p", pin = "1", key = "k", code = "c", url = "http://lists.example/a.m3u",
+            guide = "http://epg.example/a.xml", token = "t0", userId = "u", tokenUntil = 5, signOuts = 2)
+        // a name typed again (nothing of the sign-in is another): nothing goes, whatever its token or its sign outs
+        for (kind in listOf("account", "xtream", "m3u"))
+            assertEquals(kind, TvForget.NOTHING, TvAccounts.forgets(kind, jf(), jf().apply { token = "t1"; userId = "v"; tokenUntil = 9; signOuts = 3 }))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("account", jf().apply { address = " http://jf:8096 "; url = "http://lists.example/a.m3u "; guide = " http://epg.example/a.xml" }, jf()))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("account", TvAccount(), TvAccount()))
+        // another address, list, user name, password, PIN, key or code: all its server gave
+        val others = listOf<(TvAccount) -> Unit>({ it.address = "http://other:8096" }, { it.url = "http://lists.example/b.m3u" }, { it.username = "bob" }, { it.username = "" },
+            { it.password = "q" }, { it.password = "" }, { it.pin = "2" }, { it.key = "l" }, { it.code = "d" })
+        for ((i, change) in others.withIndex()) for (kind in listOf("account", "xtream"))
+            assertEquals("$kind $i", TvForget.ALL, TvAccounts.forgets(kind, jf().apply(change), jf()))
+        // (also with another guide link in the same save)
+        assertEquals(TvForget.ALL, TvAccounts.forgets("account", jf().apply { password = "q"; guide = "" }, jf()))
+        // another guide link alone: an account's guide links; an Xtream source has no such field
+        assertEquals(TvForget.GUIDES, TvAccounts.forgets("account", jf().apply { guide = "http://epg.example/b.xml" }, jf()))
+        assertEquals(TvForget.GUIDES, TvAccounts.forgets("account", jf().apply { guide = "" }, jf()))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("xtream", jf().apply { guide = "http://epg.example/b.xml" }, jf()))
+        // a playlist, a radio country: its list is its link's (LiveTv.putSource lets the copy of another link go)
+        for ((i, change) in others.withIndex())
+            assertEquals("m3u $i", TvForget.NOTHING, TvAccounts.forgets("m3u", jf().apply(change), jf()))
+        // another kind (the form's switch between a list and an Xtream account): all of it, with every field as it was too
+        assertEquals(TvForget.ALL, TvAccounts.forgets("m3u", jf(), jf(), "xtream"))
+        assertEquals(TvForget.ALL, TvAccounts.forgets("xtream", jf(), jf(), "m3u"))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("m3u", jf(), jf(), "m3u"))
+    }
+
+    @Test
+    fun theSwitchesOfGuidesThatStay() {
+        val own = "account:a1"
+        val added = "http://bob:pw@epg.example/own.xml"
+        val typed = "http://bob:pw@lists.example/xmltv.php"
+        val gavePlain = "http://192.0.2.5:9981/xmltv/channels"
+        val gaveLogin = "http://192.0.2.5:9981/xmltv/channels?auth=c0de"
+        val strayLogin = "http://old.example/xmltv.php?username=bob&password=pw"
+        val strayPlain = "http://epg.example/guide.xml"
+        val off = listOf(own, added, typed, gavePlain, gaveLogin, strayLogin, strayPlain)
+        val mine = listOf(added, typed, own)
+        // a sign out, another address: what its server gave is forgotten, the switches of those links with it, and
+        // of any link with a login that is not its own
+        assertEquals(listOf(own, added, typed, strayPlain), TvAccounts.guidesOffKept(off, mine, listOf(gavePlain, gaveLogin)))
+        // the start: the links its server gave are its own while they are kept
+        assertEquals(listOf(own, added, typed, gavePlain, gaveLogin, strayPlain), TvAccounts.guidesOffKept(off, mine + gavePlain + gaveLogin, emptyList()))
+        // (called with neither: a link with a login that is not its own goes all the same)
+        assertEquals(listOf(own, added, typed, gavePlain, strayPlain), TvAccounts.guidesOffKept(off, mine, emptyList()))
+        assertEquals(emptyList<String>(), TvAccounts.guidesOffKept(emptyList(), mine, emptyList()))
     }
 }
