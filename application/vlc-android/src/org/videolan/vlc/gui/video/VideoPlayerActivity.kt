@@ -186,6 +186,7 @@ import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PlaybackService
 import org.videolan.vlc.R
 import org.videolan.vlc.VlcMigrationHelper
+import org.videolan.vlc.cast.CastState
 import org.videolan.vlc.getAllTracks
 import org.videolan.vlc.getSelectedVideoTrack
 import org.videolan.vlc.gui.DialogActivity
@@ -261,7 +262,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     private var videoRemoteJob: Job? = null
     var service: PlaybackService? = null
     /** VLC Redesign, casting: the casting screen's card */
-    private val castingCard = CastingCardDelegate(this)
+    internal val castingCard = CastingCardDelegate(this)
     lateinit var medialibrary: Medialibrary
     var videoLayout: VLCVideoLayout? = null
     lateinit var displayManager: DisplayManager
@@ -859,7 +860,8 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             lastTime = -1
             forcedTime = lastTime
             enableSubs()
-            if (this.isPlaying) loadMedia(forceUsingNew = true)
+            // (cast: also over one that is paused there, or that the device could not play)
+            if (this.isPlaying || hasRenderer()) loadMedia(forceUsingNew = true)
         }
     }
 
@@ -3143,7 +3145,10 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
             var openedMedia: MediaWrapper? = null
             val resumePlaylist = service.isValidIndex(positionInPlaylist)
-            val continueplayback = isPlaying && (restorePlayback || positionInPlaylist == service.currentMediaPosition)
+            // VLC Redesign, casting: the service has opened it on the device already, paused too (opened again here, a
+            // video cast while paused started to play there, from its beginning)
+            val onDevice = resumePlaylist && CastState.state.value.status.let { it == CastState.Status.CONNECTING || it == CastState.Status.PLAYING }
+            val continueplayback = (isPlaying || onDevice) && (restorePlayback || positionInPlaylist == service.currentMediaPosition)
             if (resumePlaylist) {
                 // Provided externally from AudioService
                 if (BuildConfig.DEBUG) Log.v(TAG, "Continuing playback from PlaybackService at index $positionInPlaylist")

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.RendererDiscoverer
 import org.videolan.libvlc.RendererItem
 import org.videolan.resources.AppContextProvider
@@ -46,6 +47,8 @@ import org.videolan.tools.livedata.LiveDataset
 import org.videolan.tools.putSingle
 import org.videolan.tools.retry
 import org.videolan.vlc.cast.CastController
+import org.videolan.vlc.cast.DlnaDevice
+import org.videolan.vlc.cast.DlnaSearch
 import org.videolan.vlc.cast.FakeCastResponder
 import org.videolan.vlc.cast.sameDevice
 
@@ -68,6 +71,8 @@ object RendererDelegate : RendererDiscoverer.EventListener {
     const val SEARCH_TIME = 12000L
 
     private val discoverers = ArrayList<RendererDiscoverer>()
+    /** the DLNA TVs, which libvlc 3 does not look for */
+    private var dlna: DlnaSearch? = null
 
     /** one row per device, the item shown for it (the one playing stays the same) */
     private class Entry(var shown: RendererItem) {
@@ -148,6 +153,8 @@ object RendererDelegate : RendererDiscoverer.EventListener {
         scanStartedAt = SystemClock.elapsedRealtime()
         scanning.value = true
         if (BuildConfig.DEBUG) FakeCastResponder.start(context)
+        dlna?.close()
+        dlna = searchDlna()
         for (discoverer in RendererDiscoverer.list(libVlc)) {
             if (!started) break
             val rd = RendererDiscoverer(libVlc, discoverer.name)
@@ -165,6 +172,8 @@ object RendererDelegate : RendererDiscoverer.EventListener {
         // the screen froze when the scan ended. No events from them after this)
         val closing = discoverers.toList()
         discoverers.clear()
+        dlna?.close()
+        dlna = null
         for (discoverer in closing) if (!discoverer.isReleased) discoverer.setEventListener(null)
         if (closing.isNotEmpty()) AppScope.launch(Dispatchers.IO) {
             for (discoverer in closing) if (!discoverer.isReleased) discoverer.stop()
@@ -174,6 +183,16 @@ object RendererDelegate : RendererDiscoverer.EventListener {
         scanning.value = false
         releaseMulticast()
         if (BuildConfig.DEBUG) FakeCastResponder.stop()
+    }
+
+    private fun searchDlna(): DlnaSearch {
+        // (what an older search still says is not listed any more)
+        var search: DlnaSearch? = null
+        fun onMain(block: () -> Unit) = AppScope.launch(Dispatchers.Main) { if (started && dlna != null && dlna === search) block() }
+        return DlnaSearch({ FakeCastResponder.dlnaDevices(context) },
+                { device: DlnaDevice -> onMain { added(DlnaRenderer(device)) } },
+                { id -> onMain { entries.flatMap { it.copies }.firstOrNull { (it as? DlnaRenderer)?.device?.id == id }?.let { removed(it) } } })
+                .also { search = it }
     }
 
     /** Wi-Fi drops multicast packets (mDNS answers) without a lock on many phones */
@@ -228,7 +247,14 @@ object RendererDelegate : RendererDiscoverer.EventListener {
             publish()
             return
         }
-        if (entry.copies.none { it == item }) entry.copies.add(item)
+        val old = entry.copies.firstOrNull { it == item }
+        if (old == null) entry.copies.add(item)
+        else if (item is DlnaRenderer && old is DlnaRenderer && old.device.transport.control != item.device.transport.control) {
+            // (the TV is back at another address)
+            entry.copies[entry.copies.indexOf(old)] = item
+            if (entry.shown == item) entry.shown = item
+            publish()
+        }
         // the same device found the other way: the longer name (with its model) shows; the one playing stays
         val shown = entry.shown.displayName
         if (!isPlayingOn(entry) && item.displayName.length > shown.length && item.displayName.startsWith(shown)) {
@@ -256,7 +282,10 @@ object RendererDelegate : RendererDiscoverer.EventListener {
     private fun isPlayingOn(entry: Entry) = PlaybackService.renderer.value?.let { r -> entry.copies.any { sameDevice(it, r) } || sameDevice(entry.shown, r) } == true
 
     private fun publish() {
-        renderers.value = entries.map { it.shown }.toMutableList()
+        // (a TV found both ways is one row: a Chromecast plays what the TV can't read itself; the one playing stays)
+        renderers.value = entries.filterNot { e -> e.shown is DlnaRenderer && !isPlayingOn(e) &&
+                entries.any { it.shown !is DlnaRenderer && sameDevice(it.shown.displayName, e.shown.displayName) } }
+                .map { it.shown }.toMutableList()
     }
 
     /** the device chosen: first in the list the next times */

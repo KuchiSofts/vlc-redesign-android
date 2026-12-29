@@ -18,6 +18,7 @@ import android.util.Log
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.RendererItem
 import org.videolan.resources.AppContextProvider
@@ -53,12 +54,17 @@ object CastController {
 
     private val state get() = CastState.state.value
 
+    /** paused there (by the phone or the device's own remote): back here it stays paused */
+    var paused = false
+        private set
+
     /** The time of the media on the device, last seen */
     val time get() = lastTime
 
     /** PlaybackService.setRenderer: [new] chosen (null: back here) */
     fun rendererChanged(new: RendererItem?) {
         item = new
+        paused = false
         lostJob?.cancel()
         timeoutJob?.cancel()
         if (new == null) {
@@ -82,9 +88,11 @@ object CastController {
         timeoutJob?.cancel()
         timeoutJob = AppScope.launch {
             delay(CONNECT_TIMEOUT)
-            if (state.status != CastState.Status.CONNECTING) return@launch
-            if (org.videolan.vlc.media.PlayerController.playbackState == android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED) armTimeout()
-            else fail(CastState.Error.UNREACHABLE)
+            // (nothing opened yet: there is nothing it could play)
+            if (state.status != CastState.Status.CONNECTING || PlaybackService.instance?.hasMedia() != true) return@launch
+            if (paused || item !is DlnaRenderer && org.videolan.vlc.media.PlayerController.playbackState == android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED) armTimeout()
+            // (a DLNA TV that does not answer is found out sooner: this one answers, and does not play it)
+            else fail(if (item is DlnaRenderer) CastState.Error.REFUSED else CastState.Error.UNREACHABLE)
         }
     }
 
@@ -98,7 +106,11 @@ object CastController {
         if (BuildConfig.DEBUG) Log.d(TAG, "failed: $error")
         CastState.state.value = state.copy(status = CastState.Status.FAILED, error = error)
         // the output stops: nothing plays on the device nor here until Try again / Play here
-        PlaybackService.instance?.let { if (it.isPlaying) it.pause() }
+        PlaybackService.instance?.let {
+            // (a DLNA TV that is only slow would start later, by itself)
+            it.playlistManager.player.stopDevice()
+            if (it.isPlaying) it.pause()
+        }
     }
 
     /** The events of the media player while it casts */
@@ -114,7 +126,14 @@ object CastController {
                 if (timeAtStart < 0) timeAtStart = t
                 else if (state.status == CastState.Status.CONNECTING && abs(t - timeAtStart) >= 300) playing()
             }
-            MediaPlayer.Event.Opening -> if (state.status == CastState.Status.PLAYING) item?.let { connecting(it) }
+            // (a new media: what the one before did there says nothing about it)
+            MediaPlayer.Event.Opening -> item?.let {
+                paused = false
+                lastTime = service.getTime()
+                connecting(it)
+            }
+            MediaPlayer.Event.Paused -> if (state.status != CastState.Status.FAILED) paused = true
+            MediaPlayer.Event.Playing -> paused = false
             // (EncounteredError: PlaylistManager asks errorIsCast, so that it neither skips nor says "invalid location")
         }
     }
@@ -148,6 +167,11 @@ object CastController {
             else -> {}
         }
         return true
+    }
+
+    /** the media opened is nothing this device can be given (a network address, on a DLNA TV) */
+    fun notForDevice() {
+        if (item != null) fail(CastState.Error.OTHER)
     }
 
     /** Try again: the same device, from where it was */

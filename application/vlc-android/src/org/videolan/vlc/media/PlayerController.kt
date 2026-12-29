@@ -4,6 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import android.support.v4.media.session.PlaybackStateCompat
+import org.videolan.vlc.cast.CastController
+import org.videolan.vlc.cast.CastState
+import org.videolan.vlc.cast.DlnaFileServer
+import org.videolan.vlc.cast.DlnaPlayback
+import org.videolan.vlc.cast.FakeCastResponder
 import org.videolan.vlc.util.RdToast as Toast
 import androidx.annotation.MainThread
 import androidx.core.net.toUri
@@ -12,6 +17,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.videolan.BuildConfig
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.RendererItem
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.interfaces.IMediaList
@@ -56,18 +62,24 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     fun getMedia(): IMedia? = mediaplayer.media
 
     fun play() {
+        // (it could not play it: asked again)
+        dlna?.let { return if (castFailed) CastController.retry() else it.play() }
         if (mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.play()
     }
 
     fun pause(): Boolean {
         if (isPlaying() && mediaplayer.hasMedia() && pausable) {
-            mediaplayer.pause()
+            // (after a failure nothing is open there to say it)
+            if (dlna != null && castFailed) onEvent(DlnaEvent(MediaPlayer.Event.Paused))
+            else dlna?.pause() ?: mediaplayer.pause()
             return true
         }
         return false
     }
 
     fun stop() {
+        opening++
+        dlna?.stop()
         if (mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.stop()
         setPlaybackStopped()
     }
@@ -78,7 +90,11 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     private var mediaplayerEventListener: MediaPlayerEventListener? = null
-    internal suspend fun startPlayback(media: IMedia, listener: MediaPlayerEventListener, time: Long) {
+    internal suspend fun startPlayback(media: IMedia, listener: MediaPlayerEventListener, time: Long, source: Uri? = null) {
+        val id = ++opening
+        val device = dlna
+        // (what the one before still says there is not this one's)
+        device?.stop()
         mediaplayerEventListener = listener
         resetPlaybackState(time, media.duration)
         mediaplayer.setEventListener(null)
@@ -87,10 +103,35 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
                 mediaplayer.media = media.apply { if (hasRenderer) parse() }
                 // (the previous media stopped with the media set: the device takes this one from its start)
                 if (pendingRenderer) {
-                    mediaplayer.setRenderer(renderer)
+                    mediaplayer.setRenderer(native(renderer))
                     pendingRenderer = false
                 }
             }
+        }
+        if (device != null) {
+            val list = hasSubItems()
+            // (stopped, brought back here, or another one opened, while this one was read)
+            if (id != opening || device !== dlna) return
+            // (the media is open here for its length and its names; the TV plays it)
+            if (media.duration > 0L) updateProgress(newLength = media.duration)
+            // (a file of another app is open here by a number: the TV's server opens its address)
+            val uri = if (media.uri.scheme == "fd") source ?: media.uri else media.uri
+            if (list) {
+                // (a playlist file or a folder: over at once, as in the media player, and its items come next)
+                device.stop()
+                dlnaEvents.ended()
+            } else if (uri.scheme == "file" || uri.scheme == "content") {
+                val file = withContext(Dispatchers.IO) { dlnaMedia(media, uri) }
+                if (id != opening || device !== dlna) return
+                updateProgress(newTime = time)
+                onEvent(DlnaEvent(MediaPlayer.Event.Opening))
+                device.open(file, time, openPaused)
+            } else {
+                // (a network address may hold a sign-in, and stays here)
+                device.stop()
+                CastController.notForDevice()
+            }
+            return
         }
         mediaplayer.setEventListener(this@PlayerController)
         if (!mediaplayer.isReleased) {
@@ -131,10 +172,18 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     fun setPosition(position: Float) {
+        // (without a length there is no such place)
+        if (dlna != null) return if (getLength() > 0L) setTime((getLength() * position).toLong()) else Unit
         if (seekable && mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.position = position
     }
 
     fun setTime(time: Long, fast:Boolean = false) {
+        dlna?.let {
+            it.seek(time)
+            // (the bar goes there at once: the TV's own time comes a second later)
+            updateProgress(newTime = time)
+            return
+        }
         if (seekable && mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.setTime(time, fast)
     }
 
@@ -179,7 +228,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     fun getSpuDelay() = if (mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.spuDelay else 0L
 
-    fun getRate() = if (mediaplayer.hasMedia() && !mediaplayer.isReleased && playbackState != PlaybackStateCompat.STATE_STOPPED) mediaplayer.rate else 1.0f
+    fun getRate() = if (dlna != null) 1.0f else if (mediaplayer.hasMedia() && !mediaplayer.isReleased && playbackState != PlaybackStateCompat.STATE_STOPPED) mediaplayer.rate else 1.0f
 
     fun setSpuDelay(delay: Long) = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.setSpuDelay(delay)
 
@@ -256,14 +305,104 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
      */
     fun setRenderer(renderer: RendererItem?, live: Boolean = true) {
         if (live || !mediaplayer.hasMedia()) {
-            if (!mediaplayer.isReleased) mediaplayer.setRenderer(renderer)
+            if (!mediaplayer.isReleased) mediaplayer.setRenderer(native(renderer))
             pendingRenderer = false
         } else pendingRenderer = true
         hasRenderer = renderer !== null
         this.renderer = renderer
+        dlna?.close()
+        dlna = (renderer as? DlnaRenderer)?.let { DlnaPlayback(it.device, dlnaEvents, FakeCastResponder.dlnaAddress(context)) }
+        wifiLock(dlna != null)
+    }
+
+    /** VLC Redesign, casting to a DLNA TV: it plays the media itself, libvlc's player only holds it */
+    private var dlna: DlnaPlayback? = null
+
+    /** a DLNA TV is the device */
+    val onDlna get() = dlna != null
+
+    private val castFailed get() = CastState.state.value.status == CastState.Status.FAILED
+
+    /** which media is being opened: what an older one still does is dropped */
+    private var opening = 0
+
+    /** the device could not play the media: it does not start it later either */
+    fun stopDevice() {
+        dlna?.stop()
+    }
+
+    /** the service ends: so does the cast */
+    fun closeDevice() {
+        opening++
+        dlna?.close()
+        dlna = null
+        wifiLock(false)
+    }
+
+    /** the TV reads the file from here: Wi-Fi stays awake with the screen off */
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    @Suppress("DEPRECATION")
+    private fun wifiLock(hold: Boolean) {
+        try {
+            if (hold && wifiLock == null) wifiLock = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)
+                    ?.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "VLC:cast")?.apply { setReferenceCounted(false); acquire() }
+            else if (!hold) {
+                wifiLock?.release()
+                wifiLock = null
+            }
+        } catch (e: Exception) {
+            Log.w("VLC/PlayerController", "no Wi-Fi lock: $e")
+        }
+    }
+
+    /** VLC Redesign, casting: the media opened next waits for Play (PlaybackController sets it) */
+    var openPaused = false
+
+    /** the time of the media, wherever it plays */
+    val mediaTime get() = if (dlna != null) getCurrentTime() else mediaplayer.time
+
+    /** (libvlc has nothing for a DLNA TV: its player keeps playing here, and is not started) */
+    private fun native(renderer: RendererItem?) = renderer.takeUnless { it is DlnaRenderer }
+
+    /** what a DLNA TV says, as the media player says it: the queue, the service and the screens need nothing else */
+    private class DlnaEvent : MediaPlayer.Event {
+        constructor(type: Int) : super(type)
+        constructor(type: Int, value: Long) : super(type, value)
+        constructor(type: Int, value: Float) : super(type, value)
+    }
+
+    private val dlnaEvents = object : DlnaPlayback.Listener {
+        override fun playing() = onEvent(DlnaEvent(MediaPlayer.Event.Playing))
+        override fun paused() = onEvent(DlnaEvent(MediaPlayer.Event.Paused))
+        override fun length(ms: Long) = onEvent(DlnaEvent(MediaPlayer.Event.LengthChanged, ms))
+        override fun time(ms: Long) {
+            onEvent(DlnaEvent(MediaPlayer.Event.TimeChanged, ms))
+            val length = getLength()
+            if (length > 0L) onEvent(DlnaEvent(MediaPlayer.Event.PositionChanged, ms.toFloat() / length))
+        }
+        override fun ended() = onEvent(DlnaEvent(MediaPlayer.Event.EndReached))
+        override fun lost() = onEvent(DlnaEvent(MediaPlayer.Event.EncounteredError))
+    }
+
+    /** the file of [media], one on this device, for the TV */
+    private fun dlnaMedia(media: IMedia, uri: Uri): DlnaPlayback.Media {
+        val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+        val resolver = context.applicationContext.contentResolver
+        val content = uri.scheme == "content"
+        val title = media.getMeta(IMedia.Meta.Title)?.takeIf { it.isNotBlank() } ?: name
+        return DlnaPlayback.Media(title, name, if (content) resolver.getType(uri) else null, media.duration) {
+            if (content) DlnaFile { android.os.ParcelFileDescriptor.AutoCloseInputStream(resolver.openFileDescriptor(uri, "r") ?: throw java.io.IOException("no file")) }
+            else DlnaFile { java.io.FileInputStream(java.io.File(uri.path ?: throw java.io.IOException("no path"))) }
+        }
+    }
+
+    private class DlnaFile(private val file: () -> java.io.FileInputStream) : DlnaFileServer.Source {
+        override val size = file().use { it.channel.size() }.also { if (it <= 0L) throw java.io.IOException("empty file") }
+        override fun open(from: Long): java.io.InputStream = file().also { it.channel.position(from) }
     }
 
     fun release(player: MediaPlayer = mediaplayer) {
+        dlna?.stop()
         player.setEventListener(null)
         if (isVideoPlaying()) player.vlcVout.detachViews()
         releaseMedia()
@@ -298,7 +437,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         return MediaPlayer(VLCInstance.getInstance(context)).apply {
             setAudioDigitalOutputEnabled(VLCOptions.isAudioDigitalOutputEnabled(settings))
             VLCOptions.getAout(settings)?.let { setAudioOutput(it) }
-            setRenderer(PlaybackService.renderer.value)
+            setRenderer(native(PlaybackService.renderer.value))
             this.vlcVout.addCallback(this@PlayerController)
         }
     }
@@ -314,6 +453,8 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     fun getLength() = progress.value?.length ?: 0L
 
     fun setRate(rate: Float, save: Boolean) {
+        // (a DLNA TV has one speed)
+        if (dlna != null) return speed.postValue(1F)
         if (mediaplayer.isReleased) return
         mediaplayer.rate = rate
         speed.postValue(rate)

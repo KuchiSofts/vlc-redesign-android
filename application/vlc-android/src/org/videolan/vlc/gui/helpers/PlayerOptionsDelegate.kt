@@ -139,7 +139,7 @@ class PlayerOptionsDelegate(val activity: FragmentActivity, val service: Playbac
                 options.add(PlayerOption(ID_REPEAT, R.drawable.ic_repeat, res.getString(R.string.repeat_title)))
                 if (service.canShuffle()) options.add(PlayerOption(ID_SHUFFLE, R.drawable.ic_player_shuffle, res.getString(R.string.shuffle_title)))
             }
-            if (service.videoTracksCount > 0) options.add(PlayerOption(ID_PLAY_AS_VIDEO, R.drawable.ic_playasaudio_off, res.getString(R.string.play_as_video)))
+            if (service.videoTracksCount > 0 || service.castsVideo) options.add(PlayerOption(ID_PLAY_AS_VIDEO, R.drawable.ic_playasaudio_off, res.getString(R.string.play_as_video)))
             if (org.videolan.vlc.gui.audio.RdLyricsSheet.has(service.currentMediaWrapper?.location))
                 options.add(PlayerOption(ID_LYRICS, R.drawable.rd_ic_track_subtitles, res.getString(R.string.rd_lyrics)))
         }

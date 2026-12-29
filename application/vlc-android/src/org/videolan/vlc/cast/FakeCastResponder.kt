@@ -5,6 +5,9 @@
  * "name|model|address|port"; while the discovery runs, it announces them on the multicast group
  * of mDNS every second, the way a Chromecast answers.
  *
+ * <external files>/fakedlna.txt does the same for a DLNA TV: its first line is the address of its description, its
+ * second one "host:port", where the TV reaches the file server of the phone (the computer forwards that port).
+ *
  * Nothing runs without the file, and release builds never start it (BuildConfig.DEBUG).
  *
  * This program is free software; you can redistribute it and/or modify it under the terms of the GNU General
@@ -49,6 +52,17 @@ object FakeCastResponder {
         worker?.interrupt()
         worker = null
     }
+
+    private fun dlna(context: Context): List<String> = try {
+        if (!BuildConfig.DEBUG) emptyList() else File(context.getExternalFilesDir(null), "fakedlna.txt").takeIf { it.exists() }?.readLines()?.map { it.trim() }.orEmpty()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    fun dlnaDevices(context: Context): List<java.net.URI> = dlna(context).take(1).mapNotNull { try { java.net.URI(it) } catch (e: Exception) { null } }
+
+    /** null: the phone's own address */
+    fun dlnaAddress(context: Context): String? = dlna(context).getOrNull(1)
 
     private fun devices(file: File): List<Device> = try {
         if (!file.exists()) emptyList() else file.readLines().mapNotNull { line ->

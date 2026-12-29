@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.tools.dp
+import org.videolan.libvlc.DlnaRenderer
+import org.videolan.vlc.PlaybackService
 import org.videolan.vlc.R
 import org.videolan.vlc.cast.CastController
 import org.videolan.vlc.cast.CastState
@@ -60,12 +62,19 @@ class CastingCardDelegate(private val player: VideoPlayerActivity) {
         PlaylistManager.currentPlayedMedia.observe(player) { update() }
     }
 
+    /** a remote's OK is Play or shows the controls, not "Stop casting", while the card is alone on the screen */
+    fun focusable(controls: Boolean) {
+        (card as? android.view.ViewGroup)?.descendantFocusability = if (controls || CastState.state.value.status == CastState.Status.FAILED)
+            android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS else android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
     private fun update() {
         val card = card ?: return
         val state = CastState.state.value
         val accent = player.rdAccent()
         val failed = state.status == CastState.Status.FAILED
         card.isVisible = state.status != CastState.Status.OFF
+        focusable(player.isShowing)
         card.findViewById<TextView>(R.id.rd_casting_title).text = CastState.title(player, state)
         val mw = player.service?.currentMediaWrapper
         card.findViewById<TextView>(R.id.rd_casting_media).apply {
@@ -73,7 +82,8 @@ class CastingCardDelegate(private val player: VideoPlayerActivity) {
             text = mw?.title?.takeIf { it.isNotBlank() } ?: mw?.fileName ?: ""
             isVisible = text.isNotEmpty()
         }
-        card.findViewById<TextView>(R.id.rd_casting_hint).isVisible = !failed
+        // (a DLNA TV plays the file by itself: the subtitles chosen here do not reach it)
+        card.findViewById<TextView>(R.id.rd_casting_hint).isVisible = !failed && PlaybackService.renderer.value !is DlnaRenderer
         card.findViewById<TextView>(R.id.rd_casting_message).apply {
             isVisible = failed
             text = if (failed) CastState.message(player, state) else ""

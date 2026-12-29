@@ -12,6 +12,7 @@ import android.content.Context
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.asLiveData
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.RendererItem
 import org.videolan.vlc.R
 
@@ -87,4 +88,6 @@ fun sameDevice(a: String, b: String): Boolean {
 }
 
 fun sameDevice(a: RendererItem?, b: RendererItem?): Boolean =
-    a != null && b != null && (a == b || (a.type == b.type && sameDevice(a.displayName, b.displayName)))
+    // (two TVs of one model carry one name: a DLNA TV has an id)
+    if (a is DlnaRenderer && b is DlnaRenderer) a.device.id == b.device.id
+    else a != null && b != null && (a == b || (a.type == b.type && sameDevice(a.displayName, b.displayName)))
