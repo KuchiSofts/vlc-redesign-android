@@ -180,13 +180,19 @@ object TvAccounts {
      * An address without the login typed inside it (what a sign out leaves of it).
      */
     fun withoutLogin(url: String): String {
-        val scheme = Regex("""^(?:[a-z][a-z0-9+.\-]*://)?""", RegexOption.IGNORE_CASE).find(url)?.value ?: ""
-        val rest = url.substring(scheme.length)
-        val at = loginEnd(rest)
-        return if (at < 0) url else scheme + rest.substring(at + 1)
+        // (again while one is found: what stood behind a login can read as another, http://bob:p@ss:w/rd@host, and
+        // what is left must hold none)
+        var left = url
+        while (true) {
+            val scheme = schemeRe.find(left)?.value ?: ""
+            val at = loginEnd(left.substring(scheme.length))
+            if (at < 0) return left
+            left = scheme + left.substring(scheme.length + at + 1)
+        }
     }
 
-    private val doubtRe = Regex("""^(\[[^\]/]*\]|[^/?#:@]+):\d*(?=[/?#])""")
+    // (an IPv6 host in brackets holds no '?', '#' or '@': http://[x?pw]:80/a@b is none)
+    private val doubtRe = Regex("""^(\[[^\]/?#@]*\]|[^/?#:@]+):\d*(?=[/?#])""")
 
     /**
      * 'X:digits', then a '/', a '?' or a '#', and an '@' further on, with no login before the host: a host, its port

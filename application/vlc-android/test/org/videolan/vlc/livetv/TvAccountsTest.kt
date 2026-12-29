@@ -403,7 +403,13 @@ class TvAccountsTest {
             // path goes (it would be the doubtful shape from then on); with no port the path is no doubt and stays
             "http://bob:pw@tv.example:9981/live/a@b" to "http://tv.example:9981", "http://bob:pw@tv.example/live/a@b" to "http://tv.example/live/a@b",
             // (no host: left as it was typed)
-            "http://:80/x@y" to "http://:80/x@y", "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
+            "http://:80/x@y" to "http://:80/x@y",
+            // (a login behind a login; brackets that are no IPv6 host: a '?' inside them starts the query)
+            "http://bob:p@ss:w/rd@tv.example" to "http://tv.example", "http://[x?pw]:80/a@b" to "http://[x",
+            // (a user's name that is an e-mail address, the password with a '/' or a '?' typed as it is; a second port)
+            "http://bob@mail.example:pa/ss@tv.example:8096" to "http://tv.example:8096", "http://bob@mail.example:pa?ss@tv.example" to "http://tv.example",
+            "http://bob:pw@tv.example:9981:1/x@y" to "http://y",
+            "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
             assertEquals(typed, left, TvAccounts.signedOut(typed))
             // what it leaves is left as it is by a second sign out, and is no address to sign out of (the button goes)
             assertEquals(typed, left, TvAccounts.signedOut(left))

@@ -497,9 +497,15 @@ object LiveTv {
         for (s in list) {
             val st = SourceState()
             // (one never downloaded is refreshDue's, after the others show: a server that is off held them all for 20 s)
-            if (playlistFile(s).exists()) loadPlaylist(s, false, st)
+            // (signed out of, edited or removed while its kept list was read: that one is left out, and the others
+            // are still read; the start ended there, with no channels for them and no guide until the next update)
+            try {
+                if (playlistFile(s).exists()) loadPlaylist(s, false, st)
+            } catch (e: CancelledException) {
+                if (quit.get()) throw e
+            }
             if (s.autoGuide != null) st.autoKeys = readAutoKeys(s.id)
-            synchronized(lock) { states[s.id] = st }
+            synchronized(lock) { if (sources.any { it.id == s.id }) states[s.id] = st }
         }
         // the channels show at once from the stored lists; their guide fills in as it is read (a guide read again from
         // its file took 10 s to minutes, the TV page empty all that time)
@@ -679,10 +685,12 @@ object LiveTv {
         val json = accountIsJson(cfg)
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
         val asked = cfg.account()
+        val askedUrl = cfg.url
         val auth = TvAccounts.authOf(cfg.accountType, asked)
         // (signed out of, edited or removed while its server answered, or just before: nothing of that answer is
         // kept, and the lists it had are not shown again; a refused sign-in fell back to them, the old token inside)
-        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.account().sameLogin(asked) } }) throw CancelledException() }
+        // (its link too: the list of the link typed before was written back under the new one)
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.url == askedUrl && it.account().sameLogin(asked) } }) throw CancelledException() }
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
@@ -1242,7 +1250,12 @@ object LiveTv {
         post {
             // (the account itself once only: a sign in typed since is a new one, and what it reads comes after this.
             // What an update on its way read with the old login is dropped here, behind it)
-            synchronized(lock) { if (!now) forget(id); drop(id) }
+            synchronized(lock) {
+                if (!now) forget(id)
+                drop(id)
+                // (an update on its way was refused or failed since: an account that is off has nothing to say)
+                if (sources.none { it.id == id && it.enabled }) states[id]?.let { it.check = null; it.refused = false; it.error = "" }
+            }
             if (!now) saveConfig()
             sourceDir(id).deleteRecursively()
             loadGuides(false, emptyList())
