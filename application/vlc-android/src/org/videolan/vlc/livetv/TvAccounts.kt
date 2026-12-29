@@ -186,7 +186,7 @@ object TvAccounts {
         return if (at < 0) url else scheme + rest.substring(at + 1)
     }
 
-    private val doubtRe = Regex("""^((?:[a-z][a-z0-9+.\-]*://)?(?:\[[^\]/]*\]|[^/?#:@]*)):\d*(?=[/?#])(?!//)""", RegexOption.IGNORE_CASE)
+    private val doubtRe = Regex("""^(\[[^\]/]*\]|[^/?#:@]+):\d*(?=[/?#])""")
 
     /**
      * 'X:digits', then a '/', a '?' or a '#', and an '@' further on, with no login before the host: a host, its port
@@ -196,35 +196,46 @@ object TvAccounts {
      * so no part of a secret stays. Where the ':' of those digits is; -1 for an address of another shape.
      */
     fun doubt(url: String): Int {
-        val m = doubtRe.find(url) ?: return -1
-        return if (url.indexOf('@', m.value.length) >= 0 && withoutLogin(url) == url) m.groupValues[1].length else -1
+        // (the scheme is set aside first: its own "://" is no port and no path; a host is never empty)
+        val scheme = schemeRe.find(url)?.value ?: ""
+        val rest = url.substring(scheme.length)
+        val m = doubtRe.find(rest) ?: return -1
+        return if (rest.indexOf('@', m.value.length) >= 0 && withoutLogin(url) == url) scheme.length + m.groupValues[1].length else -1
     }
 
     /**
      * What a sign out leaves of an account's address: no login before the host, and no query or fragment (a login can
      * be typed there too: get.php?username=...&password=...); of a doubtful address (doubt), the host alone: its port,
-     * if that is what the digits were, is typed again. The Samsung app cuts the same (Core.signedOut).
+     * if that is what the digits were, is typed again. What it leaves is left as it is by a second sign out, and
+     * holds no login (holdsLogin). The Samsung app cuts the same (Core.signedOut).
      */
     fun signedOut(address: String): String {
-        val d = doubt(address)
+        var d = doubt(address)
         if (d >= 0) return address.substring(0, d)
         val kept = withoutLogin(address)
         val cut = kept.indexOfFirst { it == '?' || it == '#' }
-        return if (cut < 0) kept else kept.substring(0, cut)
+        val left = if (cut < 0) kept else kept.substring(0, cut)
+        // (a path with an '@' behind a port would be the doubtful shape from here on: the path goes. The port stays,
+        // it is one for sure: the login stood before the host)
+        d = doubt(left)
+        return if (d < 0) left else left.substring(0, d) + left.substring(d).takeWhile { it == ':' || it in '0'..'9' }
     }
 
     private val namedSecretRe = Regex("""(^|[;&,])[\w\-]*(pass(word|wd|phrase)?|pwd|token|secret|api[\-_]?key|key|salt|auth|sig(nature)?|user(name)?|login)=""", RegexOption.IGNORE_CASE)
 
     /**
-     * An address that holds a login, or what may be one: before the host, in the doubtful shape, or named in its query
-     * or fragment (get.php?username=...&password=...). A query or a fragment of another kind (/web/#/home) is none.
+     * An address that holds a login, or what may be one: before the host, in the doubtful shape, in a query (a server's
+     * address has none of its own; a login, a token or a code can be typed there under any name), or named in its
+     * fragment. A fragment of another kind (/web/#/home) is none.
      */
     fun holdsLogin(address: String): Boolean {
         if (withoutLogin(address) != address || doubt(address) >= 0) return true
-        val cut = address.indexOfFirst { it == '?' || it == '#' }
-        if (cut < 0) return false
-        val query = address.substring(cut + 1)
-        val read = try { URLDecoder.decode(query, "UTF-8") } catch (e: Exception) { query }
+        val q = address.indexOf('?')
+        val h = address.indexOf('#')
+        if (q >= 0 && (h < 0 || q < h)) return true
+        if (h < 0) return false
+        val fragment = address.substring(h + 1)
+        val read = try { URLDecoder.decode(fragment, "UTF-8") } catch (e: Exception) { fragment }
         return namedSecretRe.containsMatchIn(read.replace('?', '&').replace('#', '&'))
     }
 

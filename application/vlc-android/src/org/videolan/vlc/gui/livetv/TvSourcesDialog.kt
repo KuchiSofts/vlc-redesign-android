@@ -729,6 +729,8 @@ class TvSourcesDialog : DialogFragment() {
         footer.addView(ctx.tvButton(getString(if (editing.isNotEmpty()) R.string.rd_tv_save else R.string.rd_tv_add_source), accent = true) {
             if (missing()) { error = getString(R.string.rd_tv_fill_fields); build(); return@tvButton }
             val s = accountConfig()
+            // (saved again: on, as after a sign out, which turns it off)
+            s.enabled = true
             // a token the check took is kept with it (not when the login was changed since)
             aCheck?.takeIf { it.token.isNotEmpty() && aChecked?.account()?.sameLogin(s.account()) == true }?.let { s.token = it.token; s.userId = it.userId; s.tokenUntil = it.tokenUntil }
             LiveTv.saveSource(s)

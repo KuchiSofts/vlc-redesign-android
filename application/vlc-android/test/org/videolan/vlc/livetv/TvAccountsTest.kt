@@ -396,16 +396,31 @@ class TvAccountsTest {
             "http://tv.example:9981/path?mail=a@b" to "http://tv.example", "http://tv.example:9981/live/bob@mail.example" to "http://tv.example",
             "http://[::1]:8080?x@y" to "http://[::1]", "http://host:?x@y" to "http://host",
             // (the '//' of a scheme is no path behind an empty port; a ':' inside a path is no port)
-            "http://tv.example?x@y" to "http://tv.example", "http://h/a:80?x@y" to "http://h/a:80"))
+            "http://tv.example?x@y" to "http://tv.example", "http://h/a:80?x@y" to "http://h/a:80",
+            // (a '//' behind the digits is the same doubt)
+            "http://bob:12//34@tv.example" to "http://bob",
+            // a login before the host and a path with an '@' behind the port: the port is one for sure and stays, the
+            // path goes (it would be the doubtful shape from then on); with no port the path is no doubt and stays
+            "http://bob:pw@tv.example:9981/live/a@b" to "http://tv.example:9981", "http://bob:pw@tv.example/live/a@b" to "http://tv.example/live/a@b",
+            // (no host: left as it was typed)
+            "http://:80/x@y" to "http://:80/x@y", "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
             assertEquals(typed, left, TvAccounts.signedOut(typed))
+            // what it leaves is left as it is by a second sign out, and is no address to sign out of (the button goes)
+            assertEquals(typed, left, TvAccounts.signedOut(left))
+            assertFalse(typed, TvAccounts.holdsLogin(left))
+        }
         // a kept address is never cut on that guess
         assertEquals("http://bob:12/34@tv.example", TvAccounts.withoutLogin("http://bob:12/34@tv.example"))
-        // an address to sign out of: a login before the host, the doubtful shape, a login or a secret named in the query
+        // an address to sign out of: a login before the host, the doubtful shape, a query (a login, a token or a code
+        // under any name), a login or a secret named in the fragment. A fragment of another kind is none, a '?' inside it too
         for ((typed, holds) in listOf(
             "http://bob:pw@tv.example" to true, "http://bob:12?34@tv.example" to true, "http://bob:12/34@tv.example" to true, "http://tv.example:9981?x@y" to true,
+            "http://bob:12//34@tv.example" to true,
             "http://tv.example/get.php?username=bob&password=pw" to true, "http://tv.example:9981?token=abc" to true, "http://tv.example/#key=abc" to true,
-            "http://tv.example/x?a=1&pass%77ord=pw" to true,
-            "http://192.0.2.4:8096/web/#/home" to false, "http://tv.example:9981" to false, "http://tv.example:9981/path?page=2" to false,
+            "http://tv.example/x?a=1&pass%77ord=pw" to true, "http://tv.example?pin=1234" to true, "http://tv.example/x?sid=abc#/home" to true,
+            "http://tv.example:9981/path?page=2" to true, "http://tv.example/#/x?token=abc" to true, "http://tv.example/#a=%zz&token=abc" to true,
+            "http://192.0.2.4:8096/web/#/home" to false, "http://192.0.2.4:8096/web/#/home?tab=2" to false, "http://tv.example:9981" to false,
+            "http://tv.example/live/a@b" to false, "http://:80/x@y" to false,
             "http://[2001:db8::1]:8080/x" to false, "" to false))
             assertEquals(typed, holds, TvAccounts.holdsLogin(typed))
         // an answer asked for before a sign out is not the account's own afterwards, also with no password to tell them apart

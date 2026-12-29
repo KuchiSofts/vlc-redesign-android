@@ -680,9 +680,13 @@ object LiveTv {
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
         val asked = cfg.account()
         val auth = TvAccounts.authOf(cfg.accountType, asked)
+        // (signed out of, edited or removed while its server answered, or just before: nothing of that answer is
+        // kept, and the lists it had are not shown again; a refused sign-in fell back to them, the old token inside)
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.account().sameLogin(asked) } }) throw CancelledException() }
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
+                stillAsked()
                 if (json) file.writeText(channelsJson(loaded.channels).toString()) else file.writeText(loaded.playlist)
                 File(dir, "account.json").writeText(JSONObject().put("guides", JSONArray(loaded.guides.map { TvNet.seal(it) })).put("jsonGuide", loaded.jsonGuide).toString())
                 st.error = ""
@@ -709,6 +713,7 @@ object LiveTv {
                 if (!file.exists()) return false
             }
         }
+        stillAsked()
         val info = try { JSONObject(File(dir, "account.json").readText()) } catch (e: Exception) { JSONObject() }
         st.jsonGuide = info.optBoolean("jsonGuide", json)
         val own = info.optJSONArray("guides")?.let { a -> (0 until a.length()).map { TvNet.unseal(a.optString(it)) }.filter { it.isNotEmpty() } } ?: emptyList()
@@ -1217,18 +1222,28 @@ object LiveTv {
         }.start()
     }
 
-    /** Sign out: an account's secrets and token forgotten, a login typed inside its address too (it stays, refused until signed in again). */
+    /**
+     * Sign out: an account's secrets and token forgotten, a login typed inside its address too. It is off afterwards,
+     * until it is turned on or saved again, as on the desktop: nothing asks its server meanwhile (an account with no
+     * password signed itself in again at the next update).
+     */
     fun signOut(id: String) {
         // (at once, as removeSource: an update in progress keeps the worker, and the app closed meanwhile would lose it)
-        if (configLoaded) {
-            synchronized(lock) { forget(id) }
+        val now = configLoaded
+        if (now) {
+            synchronized(lock) { forget(id); drop(id) }
             publish()
-            Thread({ saveConfig() }, "LiveTv-save").start()
+            // (its lists hold the token in their addresses: off the disk now too, unless it is on again by then)
+            Thread({
+                saveConfig()
+                if (synchronized(lock) { sources.none { it.id == id && it.enabled } }) sourceDir(id).deleteRecursively()
+            }, "LiveTv-save").start()
         }
         post {
-            // (again, after an update that was on its way: what it read with the login is dropped too)
-            synchronized(lock) { forget(id) }
-            saveConfig()
+            // (the account itself once only: a sign in typed since is a new one, and what it reads comes after this.
+            // What an update on its way read with the old login is dropped here, behind it)
+            synchronized(lock) { if (!now) forget(id); drop(id) }
+            if (!now) saveConfig()
             sourceDir(id).deleteRecursively()
             loadGuides(false, emptyList())
             rebuild()
@@ -1236,19 +1251,26 @@ object LiveTv {
         }
     }
 
-    /** what a sign out forgets of a source (under the lock; the same twice is the same) */
+    /** what a sign out forgets of an account (under the lock) */
     private fun forget(id: String) {
         sources.firstOrNull { it.id == id }?.let {
             it.unread.keys.removeAll(SourceConfig.SIGN_IN_SECRETS)
             it.password = ""; it.pin = ""; it.key = ""; it.code = ""; it.token = ""; it.userId = ""; it.tokenUntil = 0
             it.server = TvAccounts.signedOut(it.server)
             it.loginGone = it.unread.containsKey("server")
+            it.enabled = false
             // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
             it.signOuts++
         }
-        // (its channels and the guide links its server gave hold that login in their addresses: gone too, here and
-        // from the list that is shown; a sign in reads them again)
-        states[id]?.let { it.check = null; it.refused = false; it.channels = emptyList(); it.headerGuides = emptyList() }
+        states[id]?.let { it.check = null; it.refused = false }
+    }
+
+    /**
+     * the lists an account read with its login (under the lock): its channels and the guide links its server gave
+     * hold it in their addresses. Gone here and from the list that is shown; a sign in reads them again
+     */
+    private fun drop(id: String) {
+        states[id]?.let { it.channels = emptyList(); it.headerGuides = emptyList() }
         lastChannels = lastChannels.filter { it.sourceId != id }
         ++revision
     }
