@@ -74,7 +74,8 @@ abstract class BaseActivity : AppCompatActivity() {
     private var baseContextWrappingDelegate: AppCompatDelegate? = null
     private var resultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
-            FileUtils.getUri(result.data?.data)?.let { MediaUtils.openMediaNoUi(this, it) }
+            // (a file of another app: its own address, which is opened again when it plays, here or on a TV)
+            FileUtils.getUri(result.data?.data)?.let { MediaUtils.openMediaNoUi(this, if (it.scheme == "fd") result.data!!.data!! else it) }
         }
     }
 

@@ -1107,7 +1107,7 @@ class AudioPlayer : Fragment(), PlaylistAdapter.IPlayer, TextWatcher, IAudioPlay
         override fun onTouchLongClick() {
             val trackInfo = playlistModel.title ?: return
 
-            if (playlistModel.videoTrackCount > 0) onResumeToVideoClick()
+            if (playlistModel.videoTrackCount > 0 || playlistModel.service?.castsVideo == true) onResumeToVideoClick()
             else {
                 requireActivity().copy("VLC - song name", trackInfo)
                 UiTools.snacker(requireActivity(), R.string.track_info_copied_to_clipboard)

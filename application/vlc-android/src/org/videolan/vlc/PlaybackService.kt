@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.videolan.libvlc.FactoryManager
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.RendererItem
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.interfaces.IMediaFactory
@@ -395,7 +396,13 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
 
     val sessionPendingIntent: PendingIntent
         get() {
+            val cast = currentMediaWrapper?.takeIf { castsVideo && !it.hasFlag(MediaWrapper.MEDIA_FORCE_AUDIO) }
             return when {
+                cast != null -> {
+                    // VLC Redesign, casting: the casting screen (opened from a broadcast, Android 12 and later refuse it)
+                    val notificationIntent = VideoPlayerActivity.getIntent(this, cast.uri, null, false, playlistManager.currentIndex)
+                    PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                }
                 playlistManager.player.isVideoPlaying() -> {//PIP
                     val notificationIntent = Intent(this, VideoPlayerActivity::class.java).apply { putExtra(VideoPlayerActivity.FROM_EXTERNAL, true) }
                     PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -1025,6 +1032,9 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
     }
 
     private fun canSwitchToVideo() = playlistManager.player.canSwitchToVideo()
+
+    /** VLC Redesign, casting: a video plays on the device (libvlc knows no tracks of what a DLNA TV plays) */
+    val castsVideo get() = hasRenderer() && currentMediaWrapper?.type == MediaWrapper.TYPE_VIDEO
 
     override fun onMediaEvent(event: IMedia.Event) {
         cbActor.trySend(CbMediaEvent(event))
@@ -1914,14 +1924,16 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         val wasOnRenderer = hasRenderer()
         if (item != null && org.videolan.vlc.cast.sameDevice(item, playlistManager.player.renderer) && wasOnRenderer) return
         // (a cast that failed, or never played: its output is stopped or stuck, the media opens again)
-        val failed = org.videolan.vlc.cast.CastState.state.value.status.let {
+        // (nor does libvlc's player hold a place in what a DLNA TV played)
+        val failed = playlistManager.player.renderer is DlnaRenderer || org.videolan.vlc.cast.CastState.state.value.status.let {
             it == org.videolan.vlc.cast.CastState.Status.FAILED || it == org.videolan.vlc.cast.CastState.Status.CONNECTING }
+        val pausedThere = wasOnRenderer && org.videolan.vlc.cast.CastController.paused
         val castTime = if (wasOnRenderer) org.videolan.vlc.cast.CastController.time else -1L
         val hadMedia = playlistManager.hasCurrentMedia()
         val video = playlistManager.getCurrentMedia()?.type == MediaWrapper.TYPE_VIDEO
         // a video is opened again for the device, where it was: libvlc 3 moves only its sound to the device when the
         // output changes under a playing video (checked with the test Chromecast: an audio-only stream)
-        val reopen = hadMedia && item != null && (video || playlistManager.openedWithoutVideo() || failed)
+        val reopen = hadMedia && item != null && (video || playlistManager.openedWithoutVideo() || failed || item is DlnaRenderer)
         playlistManager.setRenderer(item, live = !reopen)
         org.videolan.vlc.cast.CastController.rendererChanged(item)
         org.videolan.vlc.cast.CastVolume.rendererChanged(item)
@@ -1931,16 +1943,19 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
             audioFocusHelper.changeAudioFocus(false)
             if (reopen) playlistManager.restartAt(getTime(), !isPlaying)
         } else if (wasOnRenderer && item == null) {
-            if (failed) playlistManager.restartAt(castTime.coerceAtLeast(0L), false)
+            if (failed) playlistManager.restartAt(castTime.coerceAtLeast(0L), pausedThere)
             else if (castTime > 0L) setTime(castTime)
-            if (isPlaying || failed) audioFocusHelper.changeAudioFocus(true)
+            if ((isPlaying || failed) && !pausedThere) audioFocusHelper.changeAudioFocus(true)
             val mw = playlistManager.getCurrentMedia()
             if (mw != null && mw.type == MediaWrapper.TYPE_VIDEO && !mw.hasFlag(MediaWrapper.MEDIA_FORCE_AUDIO)
-                    && !VideoPlayerActivity.visible && isAppStarted())
+                    && !VideoPlayerActivity.visible && isAppStarted()) {
+                // (the player may open it once more: paused then too)
+                if (pausedThere) mw.addFlags(MediaWrapper.MEDIA_PAUSED)
                 VideoPlayerActivity.startOpened(applicationContext, mw.uri, playlistManager.currentIndex)
+            }
         } else if (item != null && reopen) {
             // another device: the output starts again there, from where it was
-            playlistManager.restartAt(castTime.coerceAtLeast(0L), false)
+            playlistManager.restartAt(castTime.coerceAtLeast(0L), pausedThere)
         }
     }
 

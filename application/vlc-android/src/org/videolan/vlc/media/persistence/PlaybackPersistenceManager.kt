@@ -197,7 +197,7 @@ class PlaybackPersistenceManager(
         // VLC Redesign: Settings › Privacy › Never remember items matching: no playback position either
         if (org.videolan.vlc.util.RdHistoryFilter.excluded(settings, mediaItem.uri?.toString(), mediaItem.title)) return@outerLaunch
 
-        val time = player.mediaplayer.time
+        val time = player.mediaTime
         val length = player.getLength()
         val canSwitchToVideo = player.canSwitchToVideo()
 

@@ -148,7 +148,11 @@ object RdTvMiniPlayer {
     private fun open(activity: AudioPlayerContainerActivity) {
         val service = PlaybackService.instance ?: return
         if (service.isVideoPlaying || service.currentMediaWrapper?.type == MediaWrapper.TYPE_VIDEO) {
-            service.currentMediaWrapper?.let { org.videolan.vlc.gui.video.VideoPlayerActivity.start(activity, it.uri) }
+            service.currentMediaWrapper?.let {
+                // (cast: the player joins what plays there; opened anew, it started again and the queue was lost)
+                if (service.hasRenderer()) org.videolan.vlc.gui.video.VideoPlayerActivity.startOpened(activity, it.uri, service.currentMediaPosition)
+                else org.videolan.vlc.gui.video.VideoPlayerActivity.start(activity, it.uri)
+            }
         } else {
             // the design's music player (Figma 4767:23726): the TV's own, drawn as the frame (tv_audio_player.xml)
             activity.startActivity(android.content.Intent().setClassName(activity, org.videolan.resources.TV_AUDIOPLAYER_ACTIVITY))

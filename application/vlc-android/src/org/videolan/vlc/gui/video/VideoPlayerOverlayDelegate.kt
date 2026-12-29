@@ -542,6 +542,7 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
 
                 if (!player.displayManager.isPrimary)
                     overlayBackground.setVisible()
+                player.castingCard.focusable(true)
                 updateOverlayPausePlay(true)
                 player.handler.removeMessages(VideoPlayerActivity.FADE_OUT)
             } else {
@@ -1654,11 +1655,13 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
             lastHideTime = android.os.SystemClock.uptimeMillis()
             if (isBookmarkShown()) hideBookmarks()
             player.handler.removeMessages(VideoPlayerActivity.FADE_OUT)
-            if (!player.displayManager.isPrimary) {
+            // VLC Redesign, casting: the card stays (it went with the controls, and left a black screen)
+            if (!player.displayManager.isPrimary && !player.displayManager.isOnRenderer) {
                 overlayBackground?.startAnimation(AnimationUtils.loadAnimation(player, android.R.anim.fade_out))
                 overlayBackground.setInvisible()
             }
 
+            player.castingCard.focusable(false)
             exitAnimate(arrayOf(hudBinding.progressOverlay, hudBackground), 0F)
             exitAnimate(arrayOf(hudRightBinding.hudRightOverlay, hudRightBackground), 0F)
             hingeArrowLeft?.animate()?.alpha(0F)

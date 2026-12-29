@@ -121,7 +121,8 @@ class PlayerEventHandler(
             }
             MediaPlayer.Event.EndReached -> {
                 // VLC Redesign, casting: the device refused the media or stopped by itself: not the end
-                if (org.videolan.vlc.cast.CastController.endIsFailure(player.getLength())) {
+                // (a playlist file is over at once, and its items go to the device)
+                if (!player.hasSubItems() && org.videolan.vlc.cast.CastController.endIsFailure(player.getLength())) {
                     service.executeUpdate()
                     return
                 }
@@ -187,7 +188,9 @@ class PlayerEventHandler(
                 playlistManager.abRepeat.value?.let {
                     val fastSeek = settings.getBoolean(KEY_ALWAYS_FAST_SEEK, false)
                     if (it.stop != -1L && player.getCurrentTime() > it.stop) service.setTime(it.start, false)
-                    if ((fastSeek && player.getCurrentTime() < it.start - 30000L) || (!fastSeek && player.getCurrentTime() < it.start))
+                    // (a DLNA TV lands where it can, before the start too: asked again, it would never leave)
+                    if (player.onDlna) Unit
+                    else if ((fastSeek && player.getCurrentTime() < it.start - 30000L) || (!fastSeek && player.getCurrentTime() < it.start))
                         service.setTime(it.start, false)
                 }
                 if (player.getCurrentTime() % 10 == 0L) playlistManager.savePosition()

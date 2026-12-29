@@ -339,6 +339,9 @@ class PlaybackController(
             // (Start paused: a channel switch of Live TV or the same media opened again starts playing)
             VLCOptions.rdReopening = reopening || org.videolan.vlc.livetv.TvPlayback.isTvUrl(mw.uri.toString())
             VLCOptions.setMediaOptions(media, ctx, flags or mw.flags, PlaybackService.hasRenderer())
+            // (the same for a DLNA TV, which reads no options of libvlc)
+            player.openPaused = (flags or mw.flags) and MediaWrapper.MEDIA_PAUSED != 0 ||
+                    (settings.getBoolean("rd_start_paused", false) && !VLCOptions.rdReopening)
             VLCOptions.rdReopening = false
             applySubtitleCharset(media, uri)
 
@@ -351,7 +354,7 @@ class PlaybackController(
                 }
             }
             media.setEventListener(eventHandler)
-            player.startPlayback(media, eventHandler, start)
+            player.startPlayback(media, eventHandler, start, mw.uri)
             player.setSlaves(media, mw)
             if (browserAudioActive) player.setVolume(0)
             playlistManager.newMedia = true
@@ -395,6 +398,7 @@ class PlaybackController(
     }
 
     fun onServiceDestroyed() {
+        player.closeDevice()
         player.release()
     }
 
@@ -416,7 +420,8 @@ class PlaybackController(
     @MainThread
     fun switchToVideo(): Boolean {
         val media: MediaWrapper? = playlistManager.getCurrentMedia()
-        if (media === null || media.hasFlag(MediaWrapper.MEDIA_FORCE_AUDIO) || !player.canSwitchToVideo()) {
+        if (media === null || media.hasFlag(MediaWrapper.MEDIA_FORCE_AUDIO) ||
+                !(player.canSwitchToVideo() || player.hasRenderer && media.type == MediaWrapper.TYPE_VIDEO)) {
             return false
         }
         val hasRenderer = player.hasRenderer

@@ -22,6 +22,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.media.VolumeProviderCompat
 import org.json.JSONObject
+import org.videolan.libvlc.DlnaRenderer
 import org.videolan.libvlc.RendererItem
 import org.videolan.vlc.BuildConfig
 import java.io.ByteArrayOutputStream
@@ -52,6 +53,8 @@ object CastVolume {
     var provider: VolumeProviderCompat? = null
         private set
 
+    /** a DLNA TV's own volume commands */
+    @Volatile private var dlna: DlnaService? = null
     @Volatile private var host: String? = null
     @Volatile private var port = 8009
     /** the device's volume, 0..1 (-1: not known yet) */
@@ -66,20 +69,24 @@ object CastVolume {
         val address = item?.let { addressOf(it) }
         executor.execute { close() }
         host = address
+        dlna = (item as? DlnaRenderer)?.device?.rendering
+        val known = address != null || dlna != null
         level = -1f
-        provider = if (address == null) null else object : VolumeProviderCompat(VOLUME_CONTROL_ABSOLUTE, STEPS, STEPS / 3) {
+        provider = if (!known) null else object : VolumeProviderCompat(VOLUME_CONTROL_ABSOLUTE, STEPS, STEPS / 3) {
             override fun onSetVolumeTo(volume: Int) = set(volume.toFloat() / STEPS)
             override fun onAdjustVolume(direction: Int) {
                 if (direction != 0) step(direction)
             }
         }
-        if (address != null) executor.execute { request(null) }
+        if (known) executor.execute { request(null) }
     }
 
     /** the volume keys: one step up (+1) or down (-1); [shown] gets the new volume in percent */
     fun step(direction: Int, shown: ((Int) -> Unit)? = null) {
         executor.execute {
             if (level < 0f) request(null)
+            // (a DLNA TV that does not say how loud it is: a guess could make it loud)
+            if (level < 0f && dlna != null) return@execute
             val now = if (level < 0f) 0.3f else level
             val target = ((now * STEPS).roundToInt() + direction).coerceIn(0, STEPS).toFloat() / STEPS
             request(target)
@@ -100,6 +107,7 @@ object CastVolume {
 
     /** reads the volume (and sets it to [value] first when given): on the executor */
     private fun request(value: Float?) {
+        dlna?.let { return request(it, value) }
         if (socket != null && System.currentTimeMillis() - lastUse > 4000L) close()
         for (attempt in 0..1) {
             try {
@@ -116,6 +124,17 @@ object CastVolume {
                 if (BuildConfig.DEBUG) Log.d(TAG, "volume: $e")
                 close()
             }
+        }
+    }
+
+    private fun request(service: DlnaService, value: Float?) {
+        try {
+            if (value != null) Dlna.call(service, "SetVolume", "Channel" to "Master", "DesiredVolume" to (value * 100).roundToInt().toString())
+            val now = Dlna.call(service, "GetVolume", "Channel" to "Master")["CurrentVolume"]?.toIntOrNull() ?: return
+            level = now.coerceIn(0, 100) / 100f
+            main.post { provider?.currentVolume = (level * STEPS).roundToInt() }
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "volume: $e")
         }
     }
 
