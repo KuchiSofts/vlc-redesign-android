@@ -431,6 +431,8 @@ class TvAccountsTest {
             "http://tv.example/get.php?username=bob&password=pw" to true, "http://tv.example:9981?token=abc" to true, "http://tv.example/#key=abc" to true,
             "http://tv.example/x?a=1&pass%77ord=pw" to true, "http://tv.example?pin=1234" to true, "http://tv.example/x?sid=abc#/home" to true,
             "http://tv.example:9981/path?page=2" to true, "http://tv.example/#/x?token=abc" to true, "http://tv.example/#a=%zz&token=abc" to true,
+            // (an escape cut short before a '&': the fragment is read as typed, the '&' is not taken for a part of it)
+            "http://tv.example/#x=%z&token=abc" to true,
             "http://192.0.2.4:8096/web/#/home" to false, "http://192.0.2.4:8096/web/#/home?tab=2" to false, "http://tv.example:9981" to false,
             "http://tv.example/live/a@b" to false, "http://:80/x@y" to false,
             "http://[2001:db8::1]:8080/x" to false, "" to false))
