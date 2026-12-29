@@ -212,8 +212,9 @@ class SourceConfig {
     /** the guides the user added */
     val epg = ArrayList<String>()
     var server = ""
-    /** signed out while the stored address could not be read: its login goes when it is read (Sign out cannot open it) */
-    var loginGone = false
+    /** signed out of while these stored links ("server", "url", "guideUrl") could not be read: the login of each goes
+     *  when it is read (Sign out cannot open it). One typed anew since is no longer in it */
+    val loginGone = HashSet<String>()
     /** how many times it was signed out of since the app started (not saved): an answer asked for before is not its own */
     var signOuts = 0
     var username = ""

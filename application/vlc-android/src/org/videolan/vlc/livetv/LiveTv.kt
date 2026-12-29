@@ -41,7 +41,8 @@ private const val READ_SECONDS = 600L
 /** the guide of an account given as JSON, read by TvAccounts.guide: "account:<source id>" */
 private const val ACCOUNT_GUIDE = "account:"
 /** what a source's server gave it, as its folder keeps it: its lists, its guide links, its films' categories */
-private val GIVEN_FILES = listOf("channels.json", "playlist.m3u", "account.json", "live.json", "categories.json", "library.json")
+private val GIVEN_FILES = listOf("channels.json", "playlist.m3u", "account.json", "live.json", "categories.json", "library.json",
+    "vod.json", "vod-categories.json", "series.json", "series-categories.json")
 
 const val KEY_IPTV_ENABLED = "iptv_enabled"
 const val KEY_IPTV_REFRESH = "iptv_refresh"
@@ -111,6 +112,8 @@ object LiveTv {
         /** an account's sign-in refused (an update), its last Sign in / Test */
         var refused = false
         var check: TvCheck? = null
+        /** what that Sign in / Test was asked with */
+        var checkAsked: TvAccount? = null
         var checking = false
         /** its account gives its guide as JSON (read by TvAccounts.guide) */
         var jsonGuide = false
@@ -219,7 +222,7 @@ object LiveTv {
         configLoaded = false
         w.shutdownNow()
         synchronized(lock) {
-            sources.clear(); states.clear(); guides.clear()
+            sources.clear(); states.clear(); guides.clear(); moved.clear()
             // (the channels and their guide let go too: they were kept until the next start)
             lastChannels = emptyList(); isLoaded = false
             _state.value = TvState(revision = ++revision)
@@ -259,9 +262,11 @@ object LiveTv {
                 s.url = s.read("url", o.optString("url"), TvNet::decrypt)
                 o.optJSONArray("epg")?.let { e -> for (j in 0 until e.length()) { clear = clear || !TvNet.sealed(e.optString(j)); s.read("epg", e.optString(j), TvNet::unseal).let { if (it.isNotEmpty() && it !in s.epg) s.epg.add(it) } } }
                 s.server = s.read("server", o.optString("server"), TvNet::unseal)
+                val serverRead = s.server
                 // (signed out of while it could not be read: the login goes now that it can; kept for the next start else)
-                if (o.optBoolean("loginGone")) {
-                    if (s.unread.containsKey("server")) s.loginGone = true
+                val gone = o.optJSONArray("loginGone")?.let { g -> (0 until g.length()).map { g.optString(it) } } ?: emptyList()
+                if ("server" in gone) {
+                    if (s.unread.containsKey("server")) s.loginGone.add("server")
                     else { s.server = TvAccounts.signedOut(s.server); clear = true }
                 }
                 clear = clear || (holdsLogin(s.server) && !TvNet.sealed(o.optString("server")))
@@ -290,12 +295,10 @@ object LiveTv {
                 }
                 if (s.kind == "account") {
                     // (signed out of while its list's or its guide's link could not be read: as its address above)
-                    if (o.optBoolean("loginGone")) {
-                        if (s.unread.containsKey("url")) s.loginGone = true else s.url = TvAccounts.signedOut(s.url)
-                        if (s.unread.containsKey("guideUrl")) s.loginGone = true else s.guideUrl = TvAccounts.signedOut(s.guideUrl)
-                        clear = true
-                    }
-                    TvAccounts.nameWithoutLogin(s.name, s.server).let { if (it != s.name) { s.name = it; clear = true } }
+                    if ("url" in gone) { if (s.unread.containsKey("url")) s.loginGone.add("url") else { s.url = TvAccounts.signedOut(s.url); clear = true } }
+                    if ("guideUrl" in gone) { if (s.unread.containsKey("guideUrl")) s.loginGone.add("guideUrl") else { s.guideUrl = TvAccounts.signedOut(s.guideUrl); clear = true } }
+                    // (by the address as it was stored: the login that name was made of is cut by now)
+                    TvAccounts.nameWithoutLogin(s.name, serverRead).let { if (it != s.name) { s.name = it; clear = true } }
                 }
                 o.optJSONObject("autoGuide")?.let { a ->
                     val g = a.optJSONArray("guides")?.let { e -> (0 until e.length()).map { e.optString(it) } } ?: emptyList()
@@ -336,13 +339,16 @@ object LiveTv {
     private fun writeConfig() {
         val a = JSONArray()
         synchronized(lock) {
+            // (the add-on switched off meanwhile: its list is empty by now, and a job that still ran wrote that over
+            // every source the user has)
+            if (!configLoaded) return
             for (s in sources) a.put(JSONObject().apply {
                 put("id", s.id); put("name", s.name); put("kind", s.kind)
                 // the secrets encrypted by the keystore: a playlist's or a guide's link often holds a token, a server's
                 // address can hold a login (one without stays readable, should the keystore's key be lost)
                 put("url", s.write("url", s.url, TvNet::encrypt))
                 put("epg", JSONArray(s.epg.map { TvNet.seal(it) } + (s.unread["epg"] ?: emptyList())))
-                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); if (s.loginGone && (s.server.isEmpty() || s.unread.containsKey("url") || s.unread.containsKey("guideUrl"))) put("loginGone", true); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
+                put("server", s.write("server", s.server) { if (holdsLogin(it)) TvNet.seal(it) else it }); put("username", s.username); put("password", s.write("password", s.password, TvNet::encrypt))
                 put("catalogId", s.catalogId); put("enabled", s.enabled); put("useHeaderGuides", s.useHeaderGuides)
                 // an account's secrets as the password: encrypted, never in the settings' copy
                 put("accountType", s.accountType); put("pin", s.write("pin", s.pin, TvNet::encrypt)); put("key", s.write("key", s.key, TvNet::encrypt))
@@ -350,6 +356,11 @@ object LiveTv {
                 put("userId", s.userId); put("tokenUntil", s.tokenUntil); put("guidesOff", JSONArray(s.guidesOff.map { TvNet.seal(it) } + (s.unread["guidesOff"] ?: emptyList())))
                 s.autoGuide?.let { a -> put("autoGuide", JSONObject().put("found", a.found).put("total", a.total).put("guides", JSONArray(a.guides)).put("at", a.at)) }
                 put("autoGuideOff", s.autoGuideOff)
+                // (signed out of while a link could not be read: for as long as that one is in the file. A link typed
+                // anew since was written above, and is not the one the sign out meant: its login was cut at the next
+                // start, a sign-in just typed)
+                s.loginGone.retainAll(s.unread.keys)
+                if (s.loginGone.isNotEmpty()) put("loginGone", JSONArray(s.loginGone.sorted()))
             })
         }
         dataDir.mkdirs()
@@ -367,7 +378,7 @@ object LiveTv {
         c.username = s.username; c.password = s.password; c.catalogId = s.catalogId; c.enabled = s.enabled
         c.useHeaderGuides = s.useHeaderGuides; c.accountType = s.accountType; c.pin = s.pin; c.key = s.key; c.code = s.code
         c.guideUrl = s.guideUrl; c.token = s.token; c.userId = s.userId; c.tokenUntil = s.tokenUntil; c.guidesOff.addAll(s.guidesOff)
-        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone = s.loginGone; c.signOuts = s.signOuts
+        c.autoGuide = s.autoGuide; c.autoGuideOff = s.autoGuideOff; c.unread.putAll(s.unread); c.loginGone.addAll(s.loginGone); c.signOuts = s.signOuts
     }
 
     /**
@@ -419,22 +430,32 @@ object LiveTv {
                             if (config.token == old.token) { config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token") }
                         } else { config.token = old.token; config.userId = old.userId; config.tokenUntil = old.tokenUntil }
                         if (config.guidesOff.isEmpty()) config.guidesOff.addAll(old.guidesOff)
-                        // another address, list or user: what the server before gave is not this one's. Its guide links
-                        // carry the login typed for it and were asked with it, and its channels (a token in their
-                        // links) were shown, for as long as the new one gave no answer. Another guide link alone: the
-                        // guide links go, the channels stay. Here what is in memory; the files, and what an update on
-                        // its way writes back meanwhile, in the job the save posts (forgetMoved)
-                        val other = (config.kind == "account" || config.kind == "xtream") && (config.server.trim() != old.server.trim() ||
-                            config.url.trim() != old.url.trim() || config.username != old.username)
-                        if (other || (config.kind == "account" && config.guideUrl.trim() != old.guideUrl.trim())) {
+                        // another address, list, user or secret: what the server before gave is not this one's
+                        // (TvAccounts.forgets). Its guide links carry the login typed for it and were asked with it,
+                        // and its channels (a token in their links) were shown, for as long as the new one gave no
+                        // answer. Another guide link alone: the guide links go, the channels stay. A name typed again:
+                        // nothing goes (the switch of a guide its server gave went at every save). Here what is in
+                        // memory and on the disk: the app closed before the job the save posts, and the next start
+                        // showed the lists of the server before under the new address. What an update on its way
+                        // writes back meanwhile, in that job (forgetMoved)
+                        val forgets = TvAccounts.forgets(config.kind, config.account(), old.account())
+                        if (forgets != TvForget.NOTHING) {
+                            val all = forgets == TvForget.ALL
                             forgetGuidesOff(config, states[config.id]?.headerGuides ?: emptyList())
-                            states[config.id]?.let { st -> st.headerGuides = st.headerGuides.filter { it.startsWith(ACCOUNT_GUIDE) } }
-                            if (other) drop(config.id)
-                            moved[config.id] = other || moved[config.id] == true
-                        } else if (config.kind == "account" || config.kind == "xtream") {
-                            // (the same account, another password: the switch of a link with the one before in it goes)
-                            forgetGuidesOff(config, emptyList())
+                            states[config.id]?.let { st ->
+                                st.headerGuides = st.headerGuides.filter { it.startsWith(ACCOUNT_GUIDE) }
+                                // (the films of the account before; the answer of a Sign in asked with another login)
+                                if (all) { st.hasVod = false; st.hasSeries = false }
+                                if (all && st.checkAsked?.sameLogin(config.account()) != true) st.check = null
+                            }
+                            if (all) drop(config.id)
+                            moved[config.id] = all || moved[config.id] == true
+                            forgetFiles(config.id, all)
                         }
+                        // (a link typed anew is not the one a sign out could not read)
+                        if (config.server.isNotEmpty()) config.loginGone.remove("server")
+                        if (config.url.isNotEmpty()) config.loginGone.remove("url")
+                        if (config.guideUrl.isNotEmpty()) config.loginGone.remove("guideUrl")
                         if (config.autoGuide == null) config.autoGuide = old.autoGuide
                         config.autoGuideOff = config.autoGuideOff || old.autoGuideOff
                         // another list: the old one's copy goes (never read under the new address)
@@ -459,14 +480,19 @@ object LiveTv {
             if (all) drop(id)
             all
         }
+        forgetFiles(id, all)
+        if (all) publish()
+    }
+
+    /** what a source's server gave it, off the disk: all of it, or (another guide link alone) its guide links */
+    private fun forgetFiles(id: String, all: Boolean) {
         val dir = sourceDir(id)
         if (all) for (name in GIVEN_FILES) File(dir, name).delete()
         else {
-            // (another guide link alone: the links the server gave, the copy an update that fails reads back)
+            // (the links the server gave, the copy an update that fails reads back)
             val kept = File(dir, "account.json")
             try { if (kept.exists()) kept.writeText(JSONObject(kept.readText()).put("guides", JSONArray()).toString()) } catch (e: Exception) { kept.delete() }
         }
-        if (all) publish()
     }
 
     /** A guide added to a source (the catalog's Guides, Add a Link > Guide): on its row at once. */
@@ -696,12 +722,17 @@ object LiveTv {
 
     private fun loadXtream(cfg: SourceConfig, download: Boolean, st: SourceState, dir: File): Boolean {
         val account = Xtream.Account(cfg.server, cfg.username, cfg.password)
+        // (saved with another server or login, removed or switched off while its server answered: nothing of that
+        // answer is kept or shown, as for an account. The channels of the server before came back under the new
+        // address, and its guide was then asked with the login before)
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.server == cfg.server && it.username == cfg.username && it.password == cfg.password } }) throw CancelledException() }
         val infoFile = File(dir, "account.json")
         val catsFile = File(dir, "categories.json")
         val liveFile = File(dir, "live.json")
         if (download || !liveFile.exists()) {
             try {
                 val info = TvNet.fetch(app, Xtream.apiUrl(account), quit, 1 shl 20)
+                stillAsked()
                 val parsed = Xtream.parseAccountInfo(info)
                 if (!parsed.authenticated) {
                     st.error = parsed.error
@@ -725,6 +756,7 @@ object LiveTv {
                 if (!liveFile.exists()) return false
             }
         }
+        stillAsked()
         if (!liveFile.exists()) return false
         val info = Xtream.parseAccountInfo(if (infoFile.exists()) infoFile.readText() else "{}")
         val cats = Xtream.parseCategories(if (catsFile.exists()) catsFile.readText() else "[]")
@@ -1287,7 +1319,7 @@ object LiveTv {
             synchronized(lock) {
                 // (signed out of meanwhile: what the server said of the old sign-in is not shown on its row)
                 val signedOut = kept != null && sources.firstOrNull { it.id == id }?.signOuts != kept.signOuts
-                states[id]?.let { it.checking = false; if (!signedOut) { it.check = r; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED } }
+                states[id]?.let { it.checking = false; if (!signedOut) { it.check = r; it.checkAsked = a; it.refused = r.state == TvCheckState.WRONG || r.state == TvCheckState.REFUSED } }
                 if (forKept && r.token.isNotEmpty()) sources.firstOrNull { it.id == id && it.account().sameLogin(kept!!.account()) }?.let { it.token = r.token; it.userId = r.userId; it.tokenUntil = r.tokenUntil }
             }
             if (forKept && r.token.isNotEmpty()) post { saveConfig() }
@@ -1330,6 +1362,8 @@ object LiveTv {
             loadGuides(false, emptyList())
             rebuild()
             publish()
+            // (what the stop above cut off for the other sources, as after a source is removed)
+            refreshDue()
         }
     }
 
@@ -1343,7 +1377,8 @@ object LiveTv {
             // an account with no password was signed in again with the name alone)
             if (it.kind == "account") { it.url = TvAccounts.signedOut(it.url); it.guideUrl = TvAccounts.signedOut(it.guideUrl) }
             it.username = ""
-            it.loginGone = it.unread.containsKey("server") || (it.kind == "account" && (it.unread.containsKey("url") || it.unread.containsKey("guideUrl")))
+            it.loginGone.clear()
+            for (k in listOf("server", "url", "guideUrl")) if (it.unread.containsKey(k) && (k == "server" || it.kind == "account")) it.loginGone.add(k)
             // (the guide links its server gave carry the login: the switch of one that was switched off goes with
             // them, and so does one that could not be read, which may be such a link)
             forgetGuidesOff(it, states[id]?.headerGuides ?: emptyList())
@@ -1352,7 +1387,7 @@ object LiveTv {
             // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
             it.signOuts++
         }
-        states[id]?.let { it.check = null; it.refused = false; it.error = "" }
+        states[id]?.let { it.check = null; it.checkAsked = null; it.refused = false; it.error = "" }
     }
 
     /**

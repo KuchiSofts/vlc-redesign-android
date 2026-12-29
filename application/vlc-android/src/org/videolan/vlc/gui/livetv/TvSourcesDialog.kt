@@ -608,10 +608,12 @@ class TvSourcesDialog : DialogFragment() {
             cfg?.let { LiveTv.checkAccount(it, { p -> view?.post { if (page == "accounts") build() } }, closing) { view?.post { if (page == "accounts") build() } } }
         }.usable(!s.checking))
         add(ctx.tvButton(getString(R.string.rd_tv_edit)) { editAccount(s.id) })
-        // (a login typed inside the address is one to sign out of too, also for a type that asks for none; and what
-        // the keystore could not open at start, the address or a secret: it is written back as it is until signed out of)
-        if (cfg != null && (cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()
-                || TvAccounts.holdsLogin(cfg.server) || (cfg.unread.containsKey("server") && !cfg.loginGone)
+        // (a login typed inside the address is one to sign out of too, also for a type that asks for none, and so
+        // is one inside its list's or its guide's link, or a user name alone: 0.9.19's Sign out left those; and what
+        // the keystore could not open at start, a link or a secret: it is written back as it is until signed out of)
+        if (cfg != null && (cfg.username.isNotEmpty() || cfg.password.isNotEmpty() || cfg.pin.isNotEmpty() || cfg.key.isNotEmpty() || cfg.code.isNotEmpty() || cfg.token.isNotEmpty()
+                || TvAccounts.holdsLogin(cfg.server) || TvAccounts.holdsLogin(cfg.url) || TvAccounts.holdsLogin(cfg.guideUrl)
+                || listOf("server", "url", "guideUrl").any { cfg.unread.containsKey(it) && it !in cfg.loginGone }
                 || cfg.unread.keys.any { it in SourceConfig.SIGN_IN_SECRETS }))
             add(ctx.tvButton(getString(R.string.rd_os_sign_out)) { LiveTv.signOut(s.id) })
         add(ctx.tvButton(getString(R.string.rd_tv_remove)) { LiveTv.removeSource(s.id) })

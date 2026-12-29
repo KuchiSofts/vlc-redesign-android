@@ -51,6 +51,9 @@ class TvAccount(
 
 enum class TvCheckState { SIGNED_IN, WORKS, WRONG, REFUSED, NO_ANSWER, BUSY, CODE }
 
+/** What a source saved again lets go of what its server gave (TvAccounts.forgets). */
+enum class TvForget { NOTHING, GUIDES, ALL }
+
 /** What Sign in / Test found: its state, the user (or the server's name), a token to keep. */
 class TvCheck(
     val state: TvCheckState,
@@ -267,8 +270,27 @@ object TvAccounts {
      */
     fun nameWithoutLogin(name: String, server: String): String {
         val host = hostOf(server)
+        // (what that form read as the host: the text behind the first '@', up to a ':'. Only that name: one the
+        // user typed, as "Jellyfin \u00b7 kids@nas.home", is theirs)
+        val was = hostBehindFirstAt.find(server)?.groupValues?.get(1).orEmpty().lowercase(Locale.ROOT)
         val dot = name.lastIndexOf(" \u00b7 ")
-        return if (host.isNotEmpty() && dot >= 0 && name.endsWith("@$host", ignoreCase = true)) name.substring(0, dot + 3) + host else name
+        return if (host.isNotEmpty() && dot >= 0 && was != host && name.substring(dot + 3) == was) name.substring(0, dot + 3) + host else name
+    }
+
+    private val hostBehindFirstAt = Regex("""^[a-z]+://(?:[^/@]*@)?([^/:?#]+)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * What a source saved again forgets of what its server gave (`now` after the fields left empty took the kept
+     * ones). Another address, list, user name, password, PIN, key or code: all of it. Its channel and guide links
+     * carry what it was signed in with, or a token made of it, and they were shown and asked for until the new
+     * sign-in answered. Another guide link alone (an account's): the guide links. A name typed again, with every
+     * field of the sign-in as it was: nothing.
+     */
+    fun forgets(kind: String, now: TvAccount, old: TvAccount): TvForget {
+        if (kind != "account" && kind != "xtream") return TvForget.NOTHING
+        if (now.address.trim() != old.address.trim() || now.url.trim() != old.url.trim() || now.username != old.username ||
+            now.password != old.password || now.pin != old.pin || now.key != old.key || now.code != old.code) return TvForget.ALL
+        return if (kind == "account" && now.guide.trim() != old.guide.trim()) TvForget.GUIDES else TvForget.NOTHING
     }
 
     private val namedSecretRe = Regex("""(^|[;&,])[\w\-]*(pass(word|wd|phrase)?|pwd|token|secret|api[\-_]?key|key|salt|auth|sig(nature)?|user(name)?|login)=""", RegexOption.IGNORE_CASE)

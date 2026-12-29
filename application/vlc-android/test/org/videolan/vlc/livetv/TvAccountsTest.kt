@@ -461,9 +461,16 @@ class TvAccountsTest {
         // the name the form made up to 0.9.19 of an address whose password holds an '@': the end of the password out of it
         for ((name, left) in listOf(
             "Tvheadend \u00b7 ssw0rd@tvh.home" to "Tvheadend \u00b7 tvh.home", "Tvheadend \u00b7 tvh.home" to "Tvheadend \u00b7 tvh.home",
-            "Den" to "Den", "bob@tvh.home" to "bob@tvh.home", "Den \u00b7 upstairs" to "Den \u00b7 upstairs", "" to ""))
-            assertEquals(name, left, TvAccounts.nameWithoutLogin(name, "http://tvh.home:9981"))
-        assertEquals("Tvheadend \u00b7 x@y", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 x@y", ""))
+            // (a name the user typed is theirs, also one that ends in the host)
+            "Tvheadend \u00b7 kids@tvh.home" to "Tvheadend \u00b7 kids@tvh.home", "Tvheadend \u00b7 p@ssw0rd@tvh.home" to "Tvheadend \u00b7 p@ssw0rd@tvh.home",
+            "Tvheadend \u00b7 SSW0RD@tvh.home" to "Tvheadend \u00b7 SSW0RD@tvh.home",
+            "Den" to "Den", "bob@tvh.home" to "bob@tvh.home", "ssw0rd@tvh.home" to "ssw0rd@tvh.home", "Den \u00b7 upstairs" to "Den \u00b7 upstairs", "" to ""))
+            assertEquals(name, left, TvAccounts.nameWithoutLogin(name, "http://bob:p@Ssw0rd@TVH.home:9981"))
+        // (a password with an '@' and a ':' behind it: what stood before the ':' was the name's host)
+        assertEquals("Tvheadend \u00b7 tvh.home", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 ss", "http://bob:p@ss:w/rd@tvh.home"))
+        // (an address with no login, or a login without an '@' in it, made no such name)
+        for (server in listOf("http://tvh.home:9981", "http://bob:pw@tvh.home:9981", ""))
+            assertEquals(server, "Tvheadend \u00b7 ssw0rd@tvh.home", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 ssw0rd@tvh.home", server))
         // the form's port buttons: the port behind the host, a login before it and a path behind it kept
         for ((typed, left) in listOf(
             "192.0.2.5" to "http://192.0.2.5:8096", "http://192.0.2.5:8920/web" to "http://192.0.2.5:8096/web",
@@ -471,6 +478,31 @@ class TvAccountsTest {
             " tvh.home:9981 " to "http://tvh.home:8096", "" to "http://192.168.1.20:8096"))
             assertEquals(typed, left, TvAccounts.withPort(typed, 8096))
         assertEquals("https://bob:pw@tvh.home:8920/jellyfin", TvAccounts.withPort("http://bob:pw@tvh.home/jellyfin", 8920))
+    }
+
+    @Test
+    fun whatASourceSavedAgainForgets() {
+        fun jf() = TvAccount(address = "http://jf:8096", username = "ann", password = "p", pin = "1", key = "k", code = "c", url = "http://lists.example/a.m3u",
+            guide = "http://epg.example/a.xml", token = "t0", userId = "u", tokenUntil = 5, signOuts = 2)
+        // a name typed again (nothing of the sign-in is another): nothing goes, whatever its token or its sign outs
+        for (kind in listOf("account", "xtream", "m3u"))
+            assertEquals(kind, TvForget.NOTHING, TvAccounts.forgets(kind, jf(), jf().apply { token = "t1"; userId = "v"; tokenUntil = 9; signOuts = 3 }))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("account", jf().apply { address = " http://jf:8096 "; url = "http://lists.example/a.m3u "; guide = " http://epg.example/a.xml" }, jf()))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("account", TvAccount(), TvAccount()))
+        // another address, list, user name, password, PIN, key or code: all its server gave
+        val others = listOf<(TvAccount) -> Unit>({ it.address = "http://other:8096" }, { it.url = "http://lists.example/b.m3u" }, { it.username = "bob" }, { it.username = "" },
+            { it.password = "q" }, { it.password = "" }, { it.pin = "2" }, { it.key = "l" }, { it.code = "d" })
+        for ((i, change) in others.withIndex()) for (kind in listOf("account", "xtream"))
+            assertEquals("$kind $i", TvForget.ALL, TvAccounts.forgets(kind, jf().apply(change), jf()))
+        // (also with another guide link in the same save)
+        assertEquals(TvForget.ALL, TvAccounts.forgets("account", jf().apply { password = "q"; guide = "" }, jf()))
+        // another guide link alone: an account's guide links; an Xtream source has no such field
+        assertEquals(TvForget.GUIDES, TvAccounts.forgets("account", jf().apply { guide = "http://epg.example/b.xml" }, jf()))
+        assertEquals(TvForget.GUIDES, TvAccounts.forgets("account", jf().apply { guide = "" }, jf()))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("xtream", jf().apply { guide = "http://epg.example/b.xml" }, jf()))
+        // a playlist, a radio country: its list is its link's (LiveTv.putSource lets the copy of another link go)
+        for ((i, change) in others.withIndex())
+            assertEquals("m3u $i", TvForget.NOTHING, TvAccounts.forgets("m3u", jf().apply(change), jf()))
     }
 
     @Test
@@ -489,7 +521,7 @@ class TvAccountsTest {
         assertEquals(listOf(own, added, typed, strayPlain), TvAccounts.guidesOffKept(off, mine, listOf(gavePlain, gaveLogin)))
         // the start: the links its server gave are its own while they are kept
         assertEquals(listOf(own, added, typed, gavePlain, gaveLogin, strayPlain), TvAccounts.guidesOffKept(off, mine + gavePlain + gaveLogin, emptyList()))
-        // another password alone: nothing is forgotten, a link with the password before in it goes all the same
+        // (called with neither: a link with a login that is not its own goes all the same)
         assertEquals(listOf(own, added, typed, gavePlain, strayPlain), TvAccounts.guidesOffKept(off, mine, emptyList()))
         assertEquals(emptyList<String>(), TvAccounts.guidesOffKept(emptyList(), mine, emptyList()))
     }
