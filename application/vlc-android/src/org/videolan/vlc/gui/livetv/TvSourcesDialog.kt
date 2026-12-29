@@ -697,8 +697,7 @@ class TvSourcesDialog : DialogFragment() {
             if (f.name == "address" && t.ports.size > 1 || (f.name == "address" && t.ports.firstOrNull()?.let { it != 80 } == true)) {
                 val ports = TvFlow(ctx, ctx.tvPx(6f), ctx.tvPx(6f))
                 for (p in t.ports) ports.addView(ctx.tvButton(getString(R.string.rd_tv_port, p.toString())) {
-                    val host = (aFields["address"] ?: "").trim().replace(Regex("""^[a-z]+://""", RegexOption.IGNORE_CASE), "").substringBefore('/').substringBefore(':').ifEmpty { "192.168.1.20" }
-                    aFields["address"] = (if (p == 8920 || p == 443) "https://" else "http://") + host + ":" + p
+                    aFields["address"] = TvAccounts.withPort(aFields["address"] ?: "", p)
                     build()
                 }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 body.addView(ports, gap(ctx, 6f))

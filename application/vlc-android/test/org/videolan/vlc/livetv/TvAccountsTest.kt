@@ -415,6 +415,10 @@ class TvAccountsTest {
             // (a name alone before the host, digits and a path with an '@': the digits can be the start of its
             // password, so they go too)
             "http://bob@mail.example:2024/Summer@tv.example:8096" to "http://mail.example", "http://bob@tv.example:9981/live/a@b" to "http://tv.example",
+            // (the '@' further on can stand behind a '?' or a '#' as well; after a login with a password the port
+            // stays and the path goes)
+            "http://bob@mail.example:2024?Summer@tv.example" to "http://mail.example", "http://bob@mail.example:2024#Summer@tv.example" to "http://mail.example",
+            "http://bob@mail.example:7741/Sx1?Sx2@tv.example" to "http://mail.example", "http://bob:pw@tv.example:8096/a?x=b@c" to "http://tv.example:8096",
             "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
             assertEquals(typed, left, TvAccounts.signedOut(typed))
             // what it leaves is left as it is by a second sign out, and is no address to sign out of (the button goes)
@@ -441,5 +445,52 @@ class TvAccountsTest {
         val before = TvAccount(address = "http://tv.example", username = "bob")
         assertTrue(before.sameLogin(TvAccount(address = "http://tv.example", username = "bob")))
         assertFalse(before.sameLogin(TvAccount(address = "http://tv.example", username = "bob", signOuts = 1)))
+    }
+
+    @Test
+    fun theHostIsReadBehindTheLogin() {
+        // the host that names an account and that says which channel links get its sign-in: never a part of a password
+        for ((url, host) in listOf(
+            "http://bob:p@ssw0rd@tvh.home:9981" to "tvh.home", "http://bob:pw@TVH.home:9981/x" to "tvh.home",
+            "http://bob:p@ss:w/rd@tvh.home" to "tvh.home", "http://tvh.home:9981/live/a@b" to "tvh.home",
+            "http://tvh.home" to "tvh.home", "http://bob@tvh.home/playlist" to "tvh.home",
+            // (an IPv6 host whole: two of them are not the same host)
+            "http://[2001:db8::1]:9981/x" to "[2001:db8::1]", "http://bob:pw@[2001:db8::2]/x" to "[2001:db8::2]",
+            "tvh.home:9981" to "", "" to ""))
+            assertEquals(url, host, TvAccounts.hostOf(url))
+        // the name the form made up to 0.9.19 of an address whose password holds an '@': the end of the password out of it
+        for ((name, left) in listOf(
+            "Tvheadend \u00b7 ssw0rd@tvh.home" to "Tvheadend \u00b7 tvh.home", "Tvheadend \u00b7 tvh.home" to "Tvheadend \u00b7 tvh.home",
+            "Den" to "Den", "bob@tvh.home" to "bob@tvh.home", "Den \u00b7 upstairs" to "Den \u00b7 upstairs", "" to ""))
+            assertEquals(name, left, TvAccounts.nameWithoutLogin(name, "http://tvh.home:9981"))
+        assertEquals("Tvheadend \u00b7 x@y", TvAccounts.nameWithoutLogin("Tvheadend \u00b7 x@y", ""))
+        // the form's port buttons: the port behind the host, a login before it and a path behind it kept
+        for ((typed, left) in listOf(
+            "192.0.2.5" to "http://192.0.2.5:8096", "http://192.0.2.5:8920/web" to "http://192.0.2.5:8096/web",
+            "http://bob:hunter22@192.0.2.5" to "http://bob:hunter22@192.0.2.5:8096", "https://bob:p@ss@[2001:db8::1]:1/x" to "http://bob:p@ss@[2001:db8::1]:8096/x",
+            " tvh.home:9981 " to "http://tvh.home:8096", "" to "http://192.168.1.20:8096"))
+            assertEquals(typed, left, TvAccounts.withPort(typed, 8096))
+        assertEquals("https://bob:pw@tvh.home:8920/jellyfin", TvAccounts.withPort("http://bob:pw@tvh.home/jellyfin", 8920))
+    }
+
+    @Test
+    fun theSwitchesOfGuidesThatStay() {
+        val own = "account:a1"
+        val added = "http://bob:pw@epg.example/own.xml"
+        val typed = "http://bob:pw@lists.example/xmltv.php"
+        val gavePlain = "http://192.0.2.5:9981/xmltv/channels"
+        val gaveLogin = "http://192.0.2.5:9981/xmltv/channels?auth=c0de"
+        val strayLogin = "http://old.example/xmltv.php?username=bob&password=pw"
+        val strayPlain = "http://epg.example/guide.xml"
+        val off = listOf(own, added, typed, gavePlain, gaveLogin, strayLogin, strayPlain)
+        val mine = listOf(added, typed, own)
+        // a sign out, another address: what its server gave is forgotten, the switches of those links with it, and
+        // of any link with a login that is not its own
+        assertEquals(listOf(own, added, typed, strayPlain), TvAccounts.guidesOffKept(off, mine, listOf(gavePlain, gaveLogin)))
+        // the start: the links its server gave are its own while they are kept
+        assertEquals(listOf(own, added, typed, gavePlain, gaveLogin, strayPlain), TvAccounts.guidesOffKept(off, mine + gavePlain + gaveLogin, emptyList()))
+        // another password alone: nothing is forgotten, a link with the password before in it goes all the same
+        assertEquals(listOf(own, added, typed, gavePlain, strayPlain), TvAccounts.guidesOffKept(off, mine, emptyList()))
+        assertEquals(emptyList<String>(), TvAccounts.guidesOffKept(emptyList(), mine, emptyList()))
     }
 }

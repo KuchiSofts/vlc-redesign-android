@@ -222,15 +222,53 @@ object TvAccounts {
         val kept = withoutLogin(address)
         val cut = kept.indexOfFirst { it == '?' || it == '#' }
         val left = if (cut < 0) kept else kept.substring(0, cut)
-        // (a path with an '@' behind a port would be the doubtful shape from here on: the path goes. The port stays
-        // when the login that stood before the host had a password: the digits are a port for sure. After a name
-        // alone they can be the start of its password, http://bob@mail.example:2024/Summer@host: the host alone)
-        d = doubt(left)
+        // (an '@' behind a port, in the path, the query or the fragment, would be the doubtful shape from here on:
+        // all of it goes. The port stays when the login that stood before the host had a password: the digits are
+        // taken for a port. After a name alone they can be the start of its password,
+        // http://bob@mail.example:2024/Summer@host or ...:2024?Summer@host: the host alone. Not seen by this rule, nor
+        // by any reader of an address: a password with an '@' and then a '/', '?' or '#' in it)
+        d = doubt(kept)
         if (d < 0) return left
-        val login = address.substring(0, address.length - kept.length + (schemeRe.find(kept)?.value?.length ?: 0))
-        val scheme = schemeRe.find(login)?.value ?: ""
-        if (!login.substring(scheme.length).contains(':')) return left.substring(0, d)
-        return left.substring(0, d) + left.substring(d).takeWhile { it == ':' || it in '0'..'9' }
+        val scheme = schemeRe.find(address)?.value ?: ""
+        val login = address.substring(scheme.length, address.length - (kept.length - scheme.length))
+        if (!login.contains(':')) return kept.substring(0, d)
+        return kept.substring(0, d + 1) + kept.substring(d + 1).takeWhile { it in '0'..'9' }
+    }
+
+    /**
+     * The switches of switched-off guides that stay with a source: of a guide that is its own (`mine`: the ones the
+     * user added, the link typed for the account, the name of the account's own guide, and what its server gives
+     * while that is kept), and of a link that holds no login. The switch of a link its server gave goes when that is
+     * forgotten (`forgotten`: a sign out, another address), and so does the one of any other link with a login in
+     * it: nothing says whose it was. The Samsung app keeps the same (pruneSwitches).
+     */
+    fun guidesOffKept(off: List<String>, mine: List<String>, forgotten: List<String>) =
+        off.filter { u -> u in mine || (u !in forgotten && !holdsLogin(u)) }
+
+    /**
+     * An account's address with `port` behind its host (the form's port buttons), "https" for the ports that are.
+     * A login typed before the host and a path behind it stay (the host was read up to the first ':', which of
+     * http://bob:pw@host is the user's name, and the rest was dropped). An example host when none is typed.
+     */
+    fun withPort(address: String, port: Int): String {
+        val typed = address.trim()
+        val scheme = schemeRe.find(typed)?.value ?: ""
+        val kept = withoutLogin(typed)
+        val login = typed.substring(scheme.length, typed.length - (kept.length - scheme.length))
+        val m = Regex("""^(\[[^\]]+\]|[^/:?#]*)(?::\d*)?(.*)$""").find(kept.substring(scheme.length))
+        val host = m?.groupValues?.get(1).orEmpty().ifEmpty { "192.168.1.20" }
+        return (if (port == 8920 || port == 443) "https://" else "http://") + login + host + ":" + port + (m?.groupValues?.get(2) ?: "")
+    }
+
+    /**
+     * The name the form made of an account up to 0.9.19 (its type, a dot, the host) when the password typed inside
+     * the address held an '@': the end of the password stood before the host, and a sign out left it there. That
+     * name with the host alone; any other name as it is.
+     */
+    fun nameWithoutLogin(name: String, server: String): String {
+        val host = hostOf(server)
+        val dot = name.lastIndexOf(" \u00b7 ")
+        return if (host.isNotEmpty() && dot >= 0 && name.endsWith("@$host", ignoreCase = true)) name.substring(0, dot + 3) + host else name
     }
 
     private val namedSecretRe = Regex("""(^|[;&,])[\w\-]*(pass(word|wd|phrase)?|pwd|token|secret|api[\-_]?key|key|salt|auth|sig(nature)?|user(name)?|login)=""", RegexOption.IGNORE_CASE)
@@ -709,7 +747,10 @@ object TvAccounts {
         return TvCheck(if (r.status == 401) (if (auth != null && !auth.isEmpty) TvCheckState.WRONG else TvCheckState.REFUSED) else stateOf(r))
     }
 
-    fun hostOf(url: String) = Regex("""^[a-z]+://(?:[^/@]*@)?([^/:?#]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)?.lowercase(Locale.ROOT) ?: ""
+    // (read behind the login: of http://bob:p@ssw0rd@host it gave "ssw0rd@host", the end of the password, as the
+    // host that names an account and that says which channel links get the sign-in. An IPv6 host whole: every one
+    // of them read as "[", and so as the same host)
+    fun hostOf(url: String) = Regex("""^[a-z]+://(\[[^\]/?#@]*\]|[^/:?#@]+)""", RegexOption.IGNORE_CASE).find(withoutLogin(url))?.groupValues?.get(1)?.lowercase(Locale.ROOT) ?: ""
 
     /** the account (user name and password) a type's lists ask for, null when none */
     fun authOf(typeId: String, a: TvAccount): TvAuth? = when (typeId) {
