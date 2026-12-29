@@ -418,12 +418,22 @@ object LiveTv {
                 } else {
                     val i = sources.indexOfFirst { it.id == config.id }
                     if (i >= 0) {
-                        // the password (PIN, key, code) stays when the field was left empty
                         val old = sources[i]
-                        if (config.password.isEmpty()) config.password = old.password
-                        if (config.pin.isEmpty()) config.pin = old.pin
-                        if (config.key.isEmpty()) config.key = old.key
-                        if (config.code.isEmpty()) config.code = old.code
+                        if (config.kind != old.kind) {
+                            // another kind (the form's switch between a list and an Xtream account): what the kind
+                            // before was signed in with is not this one's. The server, user name and password of the
+                            // Xtream account stayed in the file for as long as the source was there, and so did the
+                            // list's link, often with a token, under the account. No field left empty takes a kept one
+                            if (config.kind == "m3u") { config.server = ""; config.username = ""; config.password = ""; config.unread.remove("server"); config.unread.remove("password") }
+                            if (config.kind == "xtream") { config.url = ""; config.unread.remove("url") }
+                            config.token = ""; config.userId = ""; config.tokenUntil = 0; config.unread.remove("token")
+                        } else {
+                            // the password (PIN, key, code) stays when the field was left empty
+                            if (config.password.isEmpty()) config.password = old.password
+                            if (config.pin.isEmpty()) config.pin = old.pin
+                            if (config.key.isEmpty()) config.key = old.key
+                            if (config.code.isEmpty()) config.code = old.code
+                        }
                         // a sign-in of another account, or another server: its token let go
                         // (but not the one its own sign-in just gave it)
                         if (!config.account().sameLogin(old.account())) {
@@ -438,7 +448,7 @@ object LiveTv {
                         // memory and on the disk: the app closed before the job the save posts, and the next start
                         // showed the lists of the server before under the new address. What an update on its way
                         // writes back meanwhile, in that job (forgetMoved)
-                        val forgets = TvAccounts.forgets(config.kind, config.account(), old.account())
+                        val forgets = TvAccounts.forgets(config.kind, config.account(), old.account(), old.kind)
                         if (forgets != TvForget.NOTHING) {
                             val all = forgets == TvForget.ALL
                             forgetGuidesOff(config, states[config.id]?.headerGuides ?: emptyList())

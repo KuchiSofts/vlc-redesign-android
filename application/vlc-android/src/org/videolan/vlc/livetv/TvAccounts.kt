@@ -284,9 +284,11 @@ object TvAccounts {
      * ones). Another address, list, user name, password, PIN, key or code: all of it. Its channel and guide links
      * carry what it was signed in with, or a token made of it, and they were shown and asked for until the new
      * sign-in answered. Another guide link alone (an account's): the guide links. A name typed again, with every
-     * field of the sign-in as it was: nothing.
+     * field of the sign-in as it was: nothing. Another kind (the form's switch between a list and an Xtream account):
+     * all of it, nothing of the kind before is its own.
      */
-    fun forgets(kind: String, now: TvAccount, old: TvAccount): TvForget {
+    fun forgets(kind: String, now: TvAccount, old: TvAccount, oldKind: String = kind): TvForget {
+        if (oldKind != kind) return TvForget.ALL
         if (kind != "account" && kind != "xtream") return TvForget.NOTHING
         if (now.address.trim() != old.address.trim() || now.url.trim() != old.url.trim() || now.username != old.username ||
             now.password != old.password || now.pin != old.pin || now.key != old.key || now.code != old.code) return TvForget.ALL

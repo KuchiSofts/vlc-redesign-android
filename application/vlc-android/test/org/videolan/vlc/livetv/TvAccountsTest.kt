@@ -503,6 +503,10 @@ class TvAccountsTest {
         // a playlist, a radio country: its list is its link's (LiveTv.putSource lets the copy of another link go)
         for ((i, change) in others.withIndex())
             assertEquals("m3u $i", TvForget.NOTHING, TvAccounts.forgets("m3u", jf().apply(change), jf()))
+        // another kind (the form's switch between a list and an Xtream account): all of it, with every field as it was too
+        assertEquals(TvForget.ALL, TvAccounts.forgets("m3u", jf(), jf(), "xtream"))
+        assertEquals(TvForget.ALL, TvAccounts.forgets("xtream", jf(), jf(), "m3u"))
+        assertEquals(TvForget.NOTHING, TvAccounts.forgets("m3u", jf(), jf(), "m3u"))
     }
 
     @Test
