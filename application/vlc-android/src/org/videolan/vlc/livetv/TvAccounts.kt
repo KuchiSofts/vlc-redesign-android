@@ -149,10 +149,11 @@ object TvAccounts {
         if (t.isEmpty()) return ""
         val ports = type(typeId)?.ports ?: emptyList()
         if (!schemeRe.containsMatchIn(t)) t = (if (ports.firstOrNull() == 443 || ports.firstOrNull() == 8920) "https://" else "http://") + t
-        // (a login typed before the host stays before it, also one whose password holds a '/', a '?' or a '#', found
-        // by loginEnd: the port went in after the user's name, http://bob:8096:pw@host)
+        // (a login typed before the host stays before it, also one whose password holds a '/', a '?' or a '#', and
+        // one that reads as a login behind a login: the host starts where withoutLogin says. The port went in after
+        // the user's name, http://bob:8096:pw@host)
         val scheme = schemeRe.find(t)?.value ?: ""
-        val start = scheme.length + loginEnd(t.substring(scheme.length)) + 1
+        val start = t.length - (withoutLogin(t).length - scheme.length)
         val m = hostRe.find(t.substring(start)) ?: return t
         var port = m.groupValues[2]
         val first = ports.firstOrNull()
@@ -221,10 +222,15 @@ object TvAccounts {
         val kept = withoutLogin(address)
         val cut = kept.indexOfFirst { it == '?' || it == '#' }
         val left = if (cut < 0) kept else kept.substring(0, cut)
-        // (a path with an '@' behind a port would be the doubtful shape from here on: the path goes. The port stays,
-        // it is one for sure: the login stood before the host)
+        // (a path with an '@' behind a port would be the doubtful shape from here on: the path goes. The port stays
+        // when the login that stood before the host had a password: the digits are a port for sure. After a name
+        // alone they can be the start of its password, http://bob@mail.example:2024/Summer@host: the host alone)
         d = doubt(left)
-        return if (d < 0) left else left.substring(0, d) + left.substring(d).takeWhile { it == ':' || it in '0'..'9' }
+        if (d < 0) return left
+        val login = address.substring(0, address.length - kept.length + (schemeRe.find(kept)?.value?.length ?: 0))
+        val scheme = schemeRe.find(login)?.value ?: ""
+        if (!login.substring(scheme.length).contains(':')) return left.substring(0, d)
+        return left.substring(0, d) + left.substring(d).takeWhile { it == ':' || it in '0'..'9' }
     }
 
     private val namedSecretRe = Regex("""(^|[;&,])[\w\-]*(pass(word|wd|phrase)?|pwd|token|secret|api[\-_]?key|key|salt|auth|sig(nature)?|user(name)?|login)=""", RegexOption.IGNORE_CASE)

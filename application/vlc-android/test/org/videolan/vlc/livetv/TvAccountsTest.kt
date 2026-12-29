@@ -78,6 +78,9 @@ class TvAccountsTest {
         assertEquals("http://bob:pw#1@[fe80::1]:8089", TvAccounts.address("bob:pw#1@[fe80::1]", "channelsdvr"))
         assertEquals("http://bob:pw@", TvAccounts.address("http://bob:pw@", "tvheadend"))
         assertEquals("http://192.0.2.5:8089/web/user@mail.example", TvAccounts.address("http://192.0.2.5/web/user@mail.example", "channelsdvr"))
+        // (a login behind a login: the port goes after the host, not inside the login)
+        assertEquals("http://bob@mail.example:pa/ss@tv.example:8096", TvAccounts.address("http://bob@mail.example:pa/ss@tv.example", "jellyfin"))
+        assertEquals("http://bob:p@ss:w/rd@tvh.home:9981", TvAccounts.address("bob:p@ss:w/rd@tvh.home", "tvheadend"))
     }
 
     @Test
@@ -409,6 +412,9 @@ class TvAccountsTest {
             // (a user's name that is an e-mail address, the password with a '/' or a '?' typed as it is; a second port)
             "http://bob@mail.example:pa/ss@tv.example:8096" to "http://tv.example:8096", "http://bob@mail.example:pa?ss@tv.example" to "http://tv.example",
             "http://bob:pw@tv.example:9981:1/x@y" to "http://y",
+            // (a name alone before the host, digits and a path with an '@': the digits can be the start of its
+            // password, so they go too)
+            "http://bob@mail.example:2024/Summer@tv.example:8096" to "http://mail.example", "http://bob@tv.example:9981/live/a@b" to "http://tv.example",
             "http://tv.example:9981" to "http://tv.example:9981", "" to "")) {
             assertEquals(typed, left, TvAccounts.signedOut(typed))
             // what it leaves is left as it is by a second sign out, and is no address to sign out of (the button goes)

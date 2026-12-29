@@ -686,11 +686,12 @@ object LiveTv {
         val file = File(dir, if (json) "channels.json" else "playlist.m3u")
         val asked = cfg.account()
         val askedUrl = cfg.url
+        val askedGuide = cfg.guideUrl
         val auth = TvAccounts.authOf(cfg.accountType, asked)
         // (signed out of, edited or removed while its server answered, or just before: nothing of that answer is
         // kept, and the lists it had are not shown again; a refused sign-in fell back to them, the old token inside)
         // (its link too: the list of the link typed before was written back under the new one)
-        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.url == askedUrl && it.account().sameLogin(asked) } }) throw CancelledException() }
+        fun stillAsked() { if (synchronized(lock) { sources.none { it.id == cfg.id && it.enabled && it.url == askedUrl && it.guideUrl == askedGuide && it.account().sameLogin(asked) } }) throw CancelledException() }
         if (download || !file.exists()) {
             try {
                 val loaded = TvAccounts.load(cfg.accountType, cfg.account())
@@ -1253,8 +1254,9 @@ object LiveTv {
             synchronized(lock) {
                 if (!now) forget(id)
                 drop(id)
-                // (an update on its way was refused or failed since: an account that is off has nothing to say)
-                if (sources.none { it.id == id && it.enabled }) states[id]?.let { it.check = null; it.refused = false; it.error = "" }
+                // (an update on its way was refused or failed since: an account that is off has nothing to say. The
+                // answer of a Sign in or a Test pressed since the sign out stays: it is that press's own)
+                if (sources.none { it.id == id && it.enabled }) states[id]?.let { it.refused = false; it.error = "" }
             }
             if (!now) saveConfig()
             sourceDir(id).deleteRecursively()
@@ -1275,7 +1277,7 @@ object LiveTv {
             // (an answer of a sign-in or an update asked for before this is no longer its own: no token kept from it)
             it.signOuts++
         }
-        states[id]?.let { it.check = null; it.refused = false }
+        states[id]?.let { it.check = null; it.refused = false; it.error = "" }
     }
 
     /**
