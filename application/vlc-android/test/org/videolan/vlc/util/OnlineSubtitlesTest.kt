@@ -23,10 +23,10 @@ class OnlineSubtitlesTest {
             assertEquals(2021, it.year)
             assertEquals(-1, it.season)
         }
-        // the year is not the first word: the film "2012"
-        OnlineSubtitles.parseName("2012.2009.1080p.BluRay.mkv").let {
-            assertEquals("2012", it.title)
-            assertEquals(2009, it.year)
+        // the year is not the first word: a title that is itself a number
+        OnlineSubtitles.parseName("2031.2019.1080p.Demo.mkv").let {
+            assertEquals("2031", it.title)
+            assertEquals(2019, it.year)
         }
         assertEquals("Sintel", OnlineSubtitles.parseName("Sintel.mp4").title)
         assertEquals("Big Buck Bunny", OnlineSubtitles.parseName("Big Buck Bunny (trailer).mov").title)
