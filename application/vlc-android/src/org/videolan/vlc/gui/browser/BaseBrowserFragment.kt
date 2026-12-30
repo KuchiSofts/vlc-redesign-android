@@ -779,7 +779,7 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
                     displayInCards = inCards,
                     onlyFavs = null,
                     sorts = sorts,
-                    currentSort = if (ownSort) viewModel.provider.sort else Medialibrary.SORT_FILENAME,
+                    currentSort = if (ownSort) viewModel.provider.sort else if (Settings.showTvUi && viewModel.provider.sort == Medialibrary.SORT_DEFAULT) Medialibrary.SORT_ALPHA else Medialibrary.SORT_FILENAME,
                     currentSortDesc = viewModel.provider.desc && (ownSort || viewModel.provider.sort == Medialibrary.SORT_DEFAULT),
                     showOnlyMultimediaFiles = settings.getBoolean(BROWSER_SHOW_ONLY_MULTIMEDIA, false),
                     showHiddenFiles = settings.getBoolean(BROWSER_SHOW_HIDDEN_FILES, true),

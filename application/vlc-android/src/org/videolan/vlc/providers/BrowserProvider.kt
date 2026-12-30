@@ -341,7 +341,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
                                     parseMediaSize(mw)?.let {
                                         withContext(coroutineContextProvider.Main) {
                                             item.description = if (it == 0L) "" else Formatter.formatFileSize(context, it)
-                                            descriptionUpdate.value = Pair(currentParsedPosition, item.description)
+                                            postDescription(item, item.description)
                                         }
                                     }
 
@@ -367,10 +367,9 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
                     }
                     // all subitems are in
                     getDescription(directories.size, files.size).takeIf { it.isNotEmpty() }?.let {
-                        val position = currentParsedPosition
                         withContext(coroutineContextProvider.Main) {
                             item.description = it
-                            descriptionUpdate.value = Pair(position, it)
+                            postDescription(item, it)
                         }
                         directories.addAll(files)
                         @Suppress("UNCHECKED_CAST")
@@ -383,6 +382,12 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
             }
         }
         parsingJob = null
+    }
+
+    /** To the row the item is in now: the list may have been sorted since it was read */
+    private fun postDescription(item: MediaLibraryItem, description: String) {
+        val position = dataset.value.indexOfFirst { it === item }
+        if (position != -1) descriptionUpdate.value = Pair(position, description)
     }
 
     private fun parseMediaSize(mw:MediaWrapper):Long? {

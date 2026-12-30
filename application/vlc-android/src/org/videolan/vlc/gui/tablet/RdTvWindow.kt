@@ -937,7 +937,7 @@ object RdTvWindow {
         val files = (model as? org.videolan.vlc.viewmodels.browser.BrowserModel)?.provider
         val sort = library?.sort ?: files?.sort ?: model.sort
         val own = orders.any { it.first == sort }
-        val current = if (own) sort else if (files != null) org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILENAME else org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        val current = if (own) sort else if (files != null && sort != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT) org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILENAME else org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
         val shownDesc = (library?.desc ?: files?.desc ?: model.desc) && (own || sort == org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT)
         val entries = orders.flatMap { (sort, names) ->
             listOf(false, true).map { desc ->

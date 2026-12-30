@@ -1,4 +1,4 @@
-From 167369e2fa46e5785dcfd0220d2432f1c9738464 Mon Sep 17 00:00:00 2001
+From e2460236366774fecfee830c7b57a4e30f8700a4 Mon Sep 17 00:00:00 2001
 From: KuchiSofts <32385966+KuchiSofts@users.noreply.github.com>
 Date: Wed, 30 Dec 2026 03:31:51 +0000
 Subject: [PATCH] Sort media by their own file, and a genre's albums by date
@@ -18,9 +18,9 @@ Groups had no order by size, and their date was the one of the group's row.
 Both come from the files of their media now.
 ---
  src/Album.cpp      | 10 ++++++++--
- src/Media.cpp      | 47 ++++++++++++++--------------------------------
- src/MediaGroup.cpp | 14 +++++++++++++-
- 3 files changed, 35 insertions(+), 36 deletions(-)
+ src/Media.cpp      | 48 +++++++++++++++-------------------------------
+ src/MediaGroup.cpp | 16 +++++++++++++++-
+ 3 files changed, 38 insertions(+), 36 deletions(-)
 
 diff --git a/src/Album.cpp b/src/Album.cpp
 index ceb06c1d..84bcb46f 100644
@@ -51,10 +51,18 @@ index ceb06c1d..84bcb46f 100644
                                        std::move( groupAndOrderBy ),
                                        sqlite::Tools::sanitizePattern( pattern ),
 diff --git a/src/Media.cpp b/src/Media.cpp
-index ae6615f9..ea4660a4 100644
+index ae6615f9..d172ef5c 100644
 --- a/src/Media.cpp
 +++ b/src/Media.cpp
-@@ -1409,7 +1409,11 @@ std::string Media::addRequestJoin( SortingCriteria sort )
+@@ -922,6 +922,7 @@ Query<IMedia> Media::fromAlbum( MediaLibraryPtr ml, int64_t albumId, const Query
+ 
+     std::string sort;
+     if ( params == nullptr || params->sort == SortingCriteria::Default ||
++         params->sort == SortingCriteria::TrackNumber ||
+          params->sort == SortingCriteria::TrackId )
+     {
+         const bool desc = params != nullptr ? params->desc : false;
+@@ -1409,7 +1410,11 @@ std::string Media::addRequestJoin( SortingCriteria sort )
          req += " LEFT JOIN " + Artist::Table::Name + " art ON m.artist_id = art.id_artist ";
      }
      if ( file == true )
@@ -67,7 +75,7 @@ index ae6615f9..ea4660a4 100644
  
      return req;
  }
-@@ -2904,7 +2908,7 @@ Query<IMedia> Media::searchFromFolderId( MediaLibraryPtr ml,
+@@ -2904,7 +2909,7 @@ Query<IMedia> Media::searchFromFolderId( MediaLibraryPtr ml,
      if ( type != Type::Unknown )
      {
          req += " AND m.type = ?";
@@ -76,7 +84,7 @@ index ae6615f9..ea4660a4 100644
                                            folderId,
                                            sqlite::Tools::sanitizePattern( pattern ),
                                            type )
-@@ -3039,7 +3043,7 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
+@@ -3039,7 +3044,7 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
                                        const QueryParameters* params,
                                        bool forcePublic )
  {
@@ -85,7 +93,7 @@ index ae6615f9..ea4660a4 100644
              " WHERE m.genre_id = ?1 AND m.is_present = 1";
      if ( included == IGenre::TracksIncluded::WithThumbnailOnly )
      {
-@@ -3049,36 +3053,13 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
+@@ -3049,36 +3054,13 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
  
      req += addRequestConditions( params, forcePublic );
  
@@ -130,7 +138,7 @@ index ae6615f9..ea4660a4 100644
          return make_query<Media, IMedia>( ml, "m.*", std::move( req ),
                                            std::move( orderBy ), genreId,
 diff --git a/src/MediaGroup.cpp b/src/MediaGroup.cpp
-index 9efff4f5..42135fba 100644
+index 9efff4f5..51ac8ffc 100644
 --- a/src/MediaGroup.cpp
 +++ b/src/MediaGroup.cpp
 @@ -25,6 +25,7 @@
@@ -141,21 +149,23 @@ index 9efff4f5..42135fba 100644
  #include "Media.h"
  #include "database/SqliteQuery.h"
  #include "medialibrary/IMediaLibrary.h"
-@@ -1711,6 +1712,13 @@ std::string MediaGroup::commonPattern( const std::string& groupName,
+@@ -1711,6 +1712,15 @@ std::string MediaGroup::commonPattern( const std::string& groupName,
  
  std::string MediaGroup::orderBy(const QueryParameters* params)
  {
-+    auto filesValue = []( const char* value ) {
++    const auto includeMissing = params != nullptr && params->includeMissing;
++    auto filesValue = [includeMissing]( const char* value ) {
 +        return std::string{ "(SELECT " } + value + " FROM " + File::Table::Name + " f"
 +               " INNER JOIN " + Media::Table::Name + " m ON f.media_id = m.id_media"
 +               " WHERE m.group_id = mg.id_group AND f.type IN (" +
 +               utils::enum_to_string( IFile::Type::Main ) + ", " +
-+               utils::enum_to_string( IFile::Type::Disc ) + "))";
++               utils::enum_to_string( IFile::Type::Disc ) + ")" +
++               ( includeMissing ? ")" : " AND m.is_present != 0)" );
 +    };
      std::string req = "ORDER BY ";
      auto sort = params != nullptr ? params->sort : SortingCriteria::Alpha;
      auto desc = params != nullptr ? params->desc : false;
-@@ -1731,8 +1739,12 @@ std::string MediaGroup::orderBy(const QueryParameters* params)
+@@ -1731,8 +1741,12 @@ std::string MediaGroup::orderBy(const QueryParameters* params)
          case SortingCriteria::InsertionDate:
              req += "mg.creation_date";
              break;

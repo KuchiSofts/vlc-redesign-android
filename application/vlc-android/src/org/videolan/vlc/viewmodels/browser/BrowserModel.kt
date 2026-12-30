@@ -93,12 +93,20 @@ open class BrowserModel(
     fun reSort() {
         sortJob?.cancel()
         sortJob = viewModelScope.launch {
-            dataset.value = withContext(coroutineContextProvider.Default) {
-                val list = dataset.value.toMutableList()
-                provider.sort(list)
-                provider.computeHeaders(list)
-                list
-            }
+            sortShown()
+        }
+    }
+
+    /** The list shown in the order chosen; from the start again when it was read anew meanwhile */
+    private suspend fun sortShown() {
+        while (true) {
+            val shown = dataset.value
+            val list = shown.toMutableList()
+            withContext(coroutineContextProvider.Default) { provider.sort(list) }
+            if (dataset.value !== shown || shown.size != list.size) continue
+            dataset.value = list
+            provider.computeHeaders(list)
+            return
         }
     }
 
@@ -121,12 +129,7 @@ open class BrowserModel(
             desc = if (sort == Medialibrary.SORT_DEFAULT) false else !desc
             provider.sort = sort
             provider.desc = desc
-            dataset.value = withContext(coroutineContextProvider.Default) {
-                val list = dataset.value.toMutableList()
-                provider.sort(list)
-                provider.computeHeaders(list)
-                list
-            }
+            sortShown()
             settings.putSingle(sortKey, sort)
             settings.putSingle("${sortKey}_desc", desc)
         }
