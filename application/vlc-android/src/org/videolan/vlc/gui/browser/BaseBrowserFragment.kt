@@ -770,14 +770,16 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
                 val sorts = arrayListOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_FILENAME, Medialibrary.SORT_LASTMODIFICATIONDATE, Medialibrary.SORT_FILESIZE)
                         .filter { viewModel.canSortBy(it) }
                 val settings = Settings.getInstance(requireActivity())
+                // (an order kept from a folder of the device which this one cannot give: its files are by name)
+                val ownSort = viewModel.provider.sort in sorts
 
                 //Open the display settings Bottom sheet
                 DisplaySettingsDialog.newInstance(
                     displayInCards = inCards,
                     onlyFavs = null,
                     sorts = sorts,
-                    currentSort = viewModel.provider.sort.takeIf { it != 0 } ?: Medialibrary.SORT_FILENAME,
-                    currentSortDesc = viewModel.provider.desc,
+                    currentSort = if (ownSort) viewModel.provider.sort else Medialibrary.SORT_FILENAME,
+                    currentSortDesc = viewModel.provider.desc && (ownSort || viewModel.provider.sort == Medialibrary.SORT_DEFAULT),
                     showOnlyMultimediaFiles = settings.getBoolean(BROWSER_SHOW_ONLY_MULTIMEDIA, false),
                     showHiddenFiles = settings.getBoolean(BROWSER_SHOW_HIDDEN_FILES, true),
                     defaultPlaybackActions = DefaultPlaybackActionMediaType.FILE.getDefaultPlaybackActions(settings),

@@ -111,7 +111,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
         else -> true
     }
     /** A folder of the device: its files' sizes and dates are at hand */
-    val isLocalFolder = url?.toUri()?.scheme == "file"
+    open val isLocalFolder get() = url?.toUri()?.scheme == "file"
 
     fun getComparator(nbOfDigits: Int): Comparator<MediaLibraryItem>? = when {
             isLocalFolder && sort == Medialibrary.SORT_FILESIZE -> getFileValueComp(desc, nbOfDigits) { java.io.File(it).length() }
@@ -208,7 +208,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
             discoveryJob = launch(coroutineContextProvider.Main) { filesFlow(url).collect { findMedia(it)?.let { item -> addMedia(item) } } }
         } else {
             val files = filesFlow(url).mapNotNull { findMedia(it) }.toList().toMutableList()
-            sort(files)
+            withContext(coroutineContextProvider.IO) { sort(files) }
             dataset.value = files
             computeHeaders(files)
             parseSubDirectories(files)
@@ -250,7 +250,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
 
     protected open suspend fun refreshImpl() {
         val files = filesFlow().mapNotNull { findMedia(it) }.toList() as MutableList<MediaLibraryItem>
-        sort(files)
+        withContext(coroutineContextProvider.IO) { sort(files) }
         dataset.value = files
         computeHeaders(files)
         parseSubDirectories(files)

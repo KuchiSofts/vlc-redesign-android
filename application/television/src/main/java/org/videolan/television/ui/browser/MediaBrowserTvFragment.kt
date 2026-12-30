@@ -86,6 +86,10 @@ class MediaBrowserTvFragment : BaseBrowserTvFragment<MediaLibraryItem>() {
         viewModel.provider.liveHeaders.observe(this) {
             updateHeaders(it)
             binding.list.invalidateItemDecorations()
+            // (a list by size has no headers to jump to)
+            animationDelegate.setVisibility(binding.imageButtonHeader, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
+            animationDelegate.setVisibility(binding.headerButton, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
+            animationDelegate.setVisibility(binding.headerDescription, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
         }
 
         (viewModel.provider as MedialibraryProvider<*>).loading.observe(this) {

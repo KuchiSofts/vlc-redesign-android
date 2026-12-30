@@ -906,6 +906,7 @@ object RdTvWindow {
     private fun sortPopup(activity: AudioPlayerContainerActivity, anchor: View): Boolean {
         val page = viewPage(activity.supportFragmentManager) ?: return false
         val model = runCatching { page.viewModel }.getOrNull() ?: return false
+        val library = page.shownProvider
         fun s(id: Int) = activity.getString(id)
         // (sort, its name, the ascending order's name, the descending order's name)
         val orders = listOf(
@@ -919,15 +920,14 @@ object RdTvWindow {
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILESIZE to Triple(s(R.string.file_size), s(R.string.rd_sort_smallest), s(R.string.rd_sort_largest)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_RELEASEDATE to Triple(s(R.string.sortby_date_release), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.NbMedia to Triple(s(R.string.sortby_number), s(R.string.sortby_number_asc), s(R.string.sortby_number_desc)),
-        ).filter { model.canSortBy(it.first) }
+        ).filter { (library ?: model).canSortBy(it.first) }
         if (orders.isEmpty()) return false
-        val current = model.sort.takeIf { it != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT } ?: org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        val shownDesc = library?.desc ?: model.desc
+        val current = (library?.sort ?: model.sort).takeIf { it != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT } ?: org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
         val entries = orders.flatMap { (sort, names) ->
             listOf(false, true).map { desc ->
-                RdTvMenu.Entry("${names.first} ${if (desc) names.third else names.second}", checked = current == sort && model.desc == desc) {
-                    // the page's sort turns the order round on its second time: as many times as it takes
-                    if (model.sort != sort) page.sortBy(sort)
-                    if (model.desc != desc) page.sortBy(sort)
+                RdTvMenu.Entry("${names.first} ${if (desc) names.third else names.second}", checked = current == sort && shownDesc == desc) {
+                    page.onDisplaySettingChanged(org.videolan.vlc.gui.dialogs.CURRENT_SORT, sort to desc)
                 }
             }
         }

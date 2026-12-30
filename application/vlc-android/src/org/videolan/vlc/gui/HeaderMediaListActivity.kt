@@ -421,8 +421,10 @@ open class HeaderMediaListActivity : AudioPlayerContainerActivity(), IEventsHand
         when (key) {
             CURRENT_SORT -> {
                 @Suppress("UNCHECKED_CAST") val sort = value as Pair<Int, Boolean>
-                viewModel.desc = sort.second
-                viewModel.sort(sort.first)
+                viewModel.tracksProvider.sort = sort.first
+                viewModel.tracksProvider.desc = sort.second
+                viewModel.tracksProvider.saveSort()
+                viewModel.refresh()
             }
             SHOW_TRACK_NUMBER -> {
                 val checked = value as Boolean

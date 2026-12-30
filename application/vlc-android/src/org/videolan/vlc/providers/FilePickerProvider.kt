@@ -46,6 +46,9 @@ class FilePickerProvider(context: Context, dataset: LiveDataset<MediaLibraryItem
                 || (pickerType == PickerType.AUDIO && mw.type == MediaWrapper.TYPE_AUDIO)
     }
 
+    // (its page has no order to choose: the browser's order by size or date is not for it)
+    override val isLocalFolder get() = false
+
     override fun computeHeaders(value: List<MediaLibraryItem>) {}
 
     override fun parseSubDirectories(list : List<MediaLibraryItem>?) {}
