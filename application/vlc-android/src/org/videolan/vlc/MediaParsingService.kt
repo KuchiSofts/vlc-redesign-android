@@ -82,17 +82,20 @@ import org.videolan.resources.EXTRA_REMOVE_DEVICE
 import org.videolan.resources.EXTRA_UPGRADE
 import org.videolan.resources.NotificationIds
 import org.videolan.resources.VLCInstance
+import org.videolan.resources.util.canReadStorage
 import org.videolan.resources.util.dbExists
 import org.videolan.resources.util.launchForeground
 import org.videolan.resources.util.registerReceiverCompat
 import org.videolan.resources.util.startForegroundCompat
 import org.videolan.resources.util.stopForegroundCompat
 import org.videolan.tools.KEY_MEDIALIBRARY_AUTO_RESCAN
+import org.videolan.tools.KEY_MEDIALIBRARY_FIRST_SCAN
 import org.videolan.tools.KEY_MEDIALIBRARY_SCAN
 import org.videolan.tools.ML_SCAN_OFF
 import org.videolan.tools.Settings
 import org.videolan.tools.getContextWithLocale
 import org.videolan.tools.localBroadcastManager
+import org.videolan.tools.putSingle
 import org.videolan.tools.removeFileScheme
 import org.videolan.vlc.gui.FeedbackActivity
 import org.videolan.vlc.gui.helpers.NotificationHelper
@@ -375,7 +378,8 @@ class MediaParsingService : LifecycleService(), DevicesDiscoveryCb {
             (medialibrary as StubMedialibrary).loadJsonData(Util.readAsset("basic_stub.json", ""))
         }
         when {
-            shouldInit -> {
+            shouldInit || settings.getBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false) -> {
+                settings.putSingle(KEY_MEDIALIBRARY_FIRST_SCAN, false)
                 for (folder in Medialibrary.getBanList())
                     medialibrary.banFolder(AndroidDevices.EXTERNAL_PUBLIC_DIRECTORY + folder)
                 if (preselectedStorages.isEmpty()) {
@@ -577,6 +581,7 @@ class MediaParsingService : LifecycleService(), DevicesDiscoveryCb {
                         throw IllegalStateException("Medialibrary DB file is corrupted and unrecoverable")
                     } else  if (initCode != Medialibrary.ML_INIT_ALREADY_INITIALIZED) {
                         shouldInit = shouldInit or (initCode == Medialibrary.ML_INIT_DB_RESET) or (initCode == Medialibrary.ML_INIT_DB_CORRUPTED)
+                        if (shouldInit && !action.parse && !canReadStorage(context)) settings.putSingle(KEY_MEDIALIBRARY_FIRST_SCAN, true)
                         if (initCode != Medialibrary.ML_INIT_FAILED) initMedialib(action.parse, context, shouldInit, action.upgrade, action.removeDevices)
                         else exitCommand()
                     } else exitCommand()

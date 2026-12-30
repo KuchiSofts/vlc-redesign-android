@@ -129,6 +129,7 @@ object Settings : SingletonHolder<SharedPreferences, Context>({ init(it.applicat
         KEYSTORE_PASSWORD_IV, KEY_COOKIE_ENCRYPT_KEY, KEY_COOKIE_SIGN_KEY, KEYSTORE_PASSWORD, ENCRYPTED_KEY_NAME, KEY_VALID_SESSIONS,
         //Others
         KEY_NAVIGATOR_SCREEN_UNSTABLE, KEY_FRAGMENT_ID, KEY_DEBLOCKING, KEY_LAST_SESSION_CRASHED, KEY_METERED_CONNECTION, KEY_MEDIALIBRARY_SCAN,
+        KEY_MEDIALIBRARY_FIRST_SCAN,
         // VLC Redesign: this file is also attached to a feedback mail: no sign-in, no code, no address with a login
         KEY_OPEN_SUBTITLES_USER, KEY_SAFE_MODE, KEY_SAFE_MODE_PIN, VIDEO_RESUME_URI, VIDEO_RESUME_TIME
     )
@@ -203,6 +204,8 @@ const val SHOW_REMAINING_TIME = "show_remaining_time"
 const val PREF_PLAYLIST_TIPS_SHOWN = "playlist_tips_shown"
 const val PREF_AUDIOPLAYER_TIPS_SHOWN = "audioplayer_tips_shown"
 const val KEY_MEDIALIBRARY_SCAN = "ml_scan"
+// the library was made before the storage could be read: its first scan is still to come
+const val KEY_MEDIALIBRARY_FIRST_SCAN = "ml_first_scan_pending"
 const val KEY_SHOW_TRACK_INFO = "show_track_info"
 const val ML_SCAN_ON = 0
 const val ML_SCAN_OFF = 1

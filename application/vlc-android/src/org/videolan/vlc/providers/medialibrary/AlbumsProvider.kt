@@ -34,15 +34,20 @@ import org.videolan.vlc.viewmodels.SortableModel
 class AlbumsProvider(val parent : MediaLibraryItem?, context: Context, model: SortableModel) : MedialibraryProvider<Album>(context, model) {
 
     override val sortKey = "${super.sortKey}_${parent?.javaClass?.simpleName}"
-    override fun canSortByDuration() = true
+    // the library sorts an artist's albums by name and release date only
+    override fun canSortByDuration() = parent !is Artist
     override fun canSortByReleaseDate() = true
-    override fun canSortByArtist() = true
-    override fun canSortByInsertionDate()= true
+    override fun canSortByArtist() = parent !is Artist
+    override fun canSortByInsertionDate() = parent !is Artist
     override val isAudioPermDependant = true
 
     init {
         sort = Settings.getInstance(context).getInt(sortKey, if (parent is Artist) Medialibrary.SORT_RELEASEDATE else Medialibrary.SORT_DEFAULT)
         desc = Settings.getInstance(context).getBoolean("${sortKey}_desc", false)
+        if (!canSortBy(sort)) {
+            sort = Medialibrary.SORT_RELEASEDATE
+            desc = false
+        }
         onlyFavorites = Settings.getInstance(context).getBoolean("${sortKey}_only_favs", false)
     }
 
