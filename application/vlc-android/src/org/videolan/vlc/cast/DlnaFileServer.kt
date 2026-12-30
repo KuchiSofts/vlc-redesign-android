@@ -40,6 +40,9 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
     private val server = ServerSocket(port, 8, address)
     val port: Int get() = server.localPort
 
+    /** how long the connection of a stream that has ended stays open (ms) */
+    internal var endWait = 5000
+
     /** the connections open, the oldest first */
     private val open = LinkedHashSet<Socket>()
 
@@ -124,6 +127,13 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
                         "contentFeatures.dlna.org: ${Dlna.FEATURES_STREAM}\r\n\r\n").toByteArray(Charsets.US_ASCII))
                 it?.copyTo(out, 65536)
             }
+            // (a stream that came to its end: a Samsung TV drops the seconds it has not shown yet when the connection
+            // closes, 3 s of a film on a UE55MU8000. It gets the time to show them, or closes first)
+            if (input != null) try {
+                out.flush()
+                socket.soTimeout = endWait
+                socket.getInputStream().read()
+            } catch (_: java.net.SocketTimeoutException) {}
             return
         }
         val asked = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()
