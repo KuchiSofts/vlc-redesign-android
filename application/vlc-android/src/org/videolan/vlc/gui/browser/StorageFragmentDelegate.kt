@@ -33,6 +33,7 @@ import androidx.fragment.app.FragmentActivity
 import org.videolan.medialibrary.interfaces.Medialibrary
 import org.videolan.medialibrary.interfaces.RootsEventsCb
 import org.videolan.resources.util.canReadStorage
+import org.videolan.tools.KEY_MEDIALIBRARY_FIRST_SCAN
 import org.videolan.tools.KEY_MEDIALIBRARY_SCAN
 import org.videolan.tools.ML_SCAN_ON
 import org.videolan.tools.Settings
@@ -110,6 +111,8 @@ class StorageFragmentDelegate : IStorageFragmentDelegate, RootsEventsCb {
                 MedialibraryUtils.addDir(mrl, v.context.applicationContext)
                 val prefs = Settings.getInstance(v.context)
                 if (prefs.getInt(KEY_MEDIALIBRARY_SCAN, -1) != ML_SCAN_ON) prefs.putSingle(KEY_MEDIALIBRARY_SCAN, ML_SCAN_ON)
+                // the folders are chosen by hand: not the whole storage too
+                prefs.putSingle(KEY_MEDIALIBRARY_FIRST_SCAN, false)
             } else
                 MedialibraryUtils.removeDir(mrl)
             processEvent(v as CheckBox, mrl)

@@ -84,10 +84,11 @@ suspend inline fun waitForML() = withContext(Dispatchers.IO) {
 
 fun Context.startMedialibrary(firstRun: Boolean = false, upgrade: Boolean = false, parse: Boolean = true, removeDevices:Boolean = false, coroutineContextProvider: CoroutineContextProvider = CoroutineContextProvider()) = AppScope.launch {
     val prefs = withContext(coroutineContextProvider.IO) { Settings.getInstance(this@startMedialibrary) }
-    // (started without the storage's permission, and given it since: the first scan is still to come)
-    if (Medialibrary.getInstance().isStarted
-        && !(prefs.getBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false) && canReadStorage(this@startMedialibrary))) return@launch
     val scanOpt = if (Settings.showTvUi) ML_SCAN_ON else prefs.getInt(KEY_MEDIALIBRARY_SCAN, -1)
+    // (started without the storage's permission, and given it since: the first scan is still to come)
+    val firstScan = parse && scanOpt != ML_SCAN_OFF && prefs.getBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false)
+            && canReadStorage(this@startMedialibrary)
+    if (Medialibrary.getInstance().isStarted && !firstScan) return@launch
     if (parse && scanOpt == -1) {
         if (dbExists(coroutineContextProvider)) prefs.putSingle(KEY_MEDIALIBRARY_SCAN, ML_SCAN_ON)
     }

@@ -336,6 +336,7 @@ class MediaParsingService : LifecycleService(), DevicesDiscoveryCb {
         if (medialibrary.isInitiated) {
             medialibrary.resumeBackgroundOperations()
             if (parse && !scanActivated) actions.trySend(StartScan(upgrade))
+            else exitCommand()
         } else actions.trySend(Init(upgrade, parse, removeDevices))
     }
 

@@ -43,23 +43,26 @@ class AlbumsProvider(val parent : MediaLibraryItem?, context: Context, model: So
 
     init {
         sort = Settings.getInstance(context).getInt(sortKey, if (parent is Artist) Medialibrary.SORT_RELEASEDATE else Medialibrary.SORT_DEFAULT)
-        desc = Settings.getInstance(context).getBoolean("${sortKey}_desc", false)
+        desc = Settings.getInstance(context).getBoolean("${sortKey}_desc", parent is Artist)
         if (!canSortBy(sort)) {
             sort = Medialibrary.SORT_RELEASEDATE
-            desc = false
+            desc = true
         }
         onlyFavorites = Settings.getInstance(context).getBoolean("${sortKey}_only_favs", false)
     }
 
+    // the library lists an artist's albums the newest first when it isn't asked for "desc" (its search does not)
+    private val artistDesc get() = if (sort == Medialibrary.SORT_RELEASEDATE) !desc else desc
+
     override fun getAll() : Array<Album> = when (parent) {
-        is Artist -> parent.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
+        is Artist -> parent.getAlbums(sort, artistDesc, Settings.includeMissing, onlyFavorites)
         is Genre -> parent.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
         else -> medialibrary.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
     }
 
     override fun getPage(loadSize: Int, startposition: Int) : Array<Album> {
         val list = if (model.filterQuery == null) when(parent) {
-            is Artist -> parent.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
+            is Artist -> parent.getPagedAlbums(sort, artistDesc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
             is Genre -> parent.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
             else -> medialibrary.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
         } else when(parent) {

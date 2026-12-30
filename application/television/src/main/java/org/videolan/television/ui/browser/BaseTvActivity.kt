@@ -44,6 +44,7 @@ import org.videolan.television.ui.RdTvIdleScreen
 import org.videolan.television.ui.rdTvFullScreen
 import org.videolan.television.ui.SearchActivity
 import org.videolan.television.ui.dialogs.ConfirmationTvActivity
+import org.videolan.tools.KEY_MEDIALIBRARY_FIRST_SCAN
 import org.videolan.tools.KeyHelper
 import org.videolan.tools.Settings
 import org.videolan.tools.getContextWithLocale
@@ -108,6 +109,8 @@ abstract class BaseTvActivity : FragmentActivity(), IDialogManager {
 
     override fun onResume() {
         super.onResume()
+        // the storage's permission may have been given in the system's own page: the first scan waits for it
+        if (settings.getBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false) && mediaLibrary.isStarted) startMedialibrary()
         rdTvFullScreen()
         if (idleScreenAllowed) idleScreen.onResume()
     }
