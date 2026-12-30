@@ -77,10 +77,11 @@ class MediaBrowserTvFragment : BaseBrowserTvFragment<MediaLibraryItem>() {
             binding.emptyLoading.state = if (items.isEmpty()) EmptyLoadingState.EMPTY else EmptyLoadingState.NONE
 
             //headers
-            val nbColumns = if ((viewModel as MediaBrowserViewModel).sort == Medialibrary.SORT_ALPHA || (viewModel as MediaBrowserViewModel).sort == Medialibrary.SORT_DEFAULT) 9 else 1
+            val sort = (viewModel.provider as MedialibraryProvider<*>).sort
+            val nbColumns = if (sort == Medialibrary.SORT_ALPHA || sort == Medialibrary.SORT_DEFAULT) 9 else 1
 
             binding.headerList.layoutManager = GridLayoutManager(requireActivity(), nbColumns)
-            headerAdapter.sortType = (viewModel as MediaBrowserViewModel).sort
+            headerAdapter.sortType = sort
         }
 
         viewModel.provider.liveHeaders.observe(this) {

@@ -124,12 +124,18 @@ open class FileBrowserProvider(
                 dataset.value = withContext(coroutineContextProvider.IO) {
                     @Suppress("UNCHECKED_CAST")
                     getDocumentFiles(context, url.toUri().path?.substringAfterLast(':') ?: "") as? MutableList<MediaLibraryItem> ?: mutableListOf()
-                }
+                }.also { sort(it) }
                 loading.postValue(false)
             }
             url == "root" -> launch { browseRootImpl() }
             else -> super.browse(url)
         }
+    }
+
+    // (a USB drive's files come from Android's documents, which the browser of libvlc does not list)
+    override fun refresh() {
+        if (url == "otg://" || url?.startsWith("content:") == true) browse(url)
+        else super.refresh()
     }
 
     suspend fun browseByUrl(url: String): List<MediaWrapper> {

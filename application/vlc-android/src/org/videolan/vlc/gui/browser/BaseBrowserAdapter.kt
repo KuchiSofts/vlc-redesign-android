@@ -111,6 +111,8 @@ open class BaseBrowserAdapter(val browserContainer: BrowserContainer<MediaLibrar
         this.sort = sort
         this.asc = asc
         diffCallback.newAsc = asc
+        // (by file name the rows show the file's name, else its title)
+        notifyItemRangeChanged(0, itemCount)
     }
 
     init {

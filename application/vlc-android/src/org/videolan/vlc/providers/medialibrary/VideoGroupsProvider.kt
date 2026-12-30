@@ -14,6 +14,7 @@ class VideoGroupsProvider(context: Context, model: SortableModel) : Medialibrary
     override fun canSortByDuration() = true
     override fun canSortByInsertionDate() = true
     override fun canSortByLastModified() = true
+    override fun canSortByFileSize() = true
     override fun canSortByMediaNumber() = true
     override val isVideoPermDependant = true
 

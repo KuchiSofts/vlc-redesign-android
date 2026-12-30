@@ -434,7 +434,9 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
                 viewModel.sort = sort.first
                 viewModel.provider.desc = sort.second
                 viewModel.provider.sort = sort.first
-                refresh()
+                adapter.changeSort(sort.first, !sort.second)
+                // (a media server's own order cannot be made again from the list shown)
+                if (viewModel.url?.startsWith("upnp:") == true) refresh() else viewModel.reSort()
                 viewModel.saveSort()
             }
 
@@ -456,7 +458,6 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
 
     override fun sortBy(sort: Int) {
         super.sortBy(sort)
-        adapter.sort = sort
         adapter.changeSort(sort, !viewModel.desc)
         UiTools.updateSortTitles(this)
     }

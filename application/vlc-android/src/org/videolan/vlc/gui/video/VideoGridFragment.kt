@@ -297,8 +297,14 @@ class VideoGridFragment : MediaBrowserFragment<VideosViewModel>(), SwipeRefreshL
     }
 
     override fun sortBy(sort: Int) {
-        videoListAdapter.showFilename.set(sort == Medialibrary.SORT_FILENAME)
+        showFilenames(sort == Medialibrary.SORT_FILENAME)
         super.sortBy(sort)
+    }
+
+    private fun showFilenames(show: Boolean) {
+        if (videoListAdapter.showFilename.get() == show) return
+        videoListAdapter.showFilename.set(show)
+        videoListAdapter.notifyItemRangeChanged(0, videoListAdapter.itemCount)
     }
 
     private fun changeGroupingType(type: VideoGroupingType) {
@@ -376,6 +382,7 @@ class VideoGridFragment : MediaBrowserFragment<VideosViewModel>(), SwipeRefreshL
                 viewModel.provider.sort = sort.first
                 viewModel.provider.desc = sort.second
                 viewModel.provider.saveSort()
+                showFilenames(viewModel.groupingType == VideoGroupingType.NONE && sort.first == Medialibrary.SORT_FILENAME)
                 viewModel.refresh()
             }
             VIDEO_GROUPING -> {

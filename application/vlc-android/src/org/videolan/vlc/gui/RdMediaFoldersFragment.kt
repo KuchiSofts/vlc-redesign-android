@@ -194,7 +194,7 @@ class RdMediaFoldersFragment : Fragment() {
         return page
     }
 
-    private fun chooseSort() {
+    internal fun chooseSort() {
         val ctx = context ?: return
         val options = sortOptions()
         val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
@@ -283,7 +283,7 @@ class RdMediaFoldersFragment : Fragment() {
         outState.putString(KEY_PATH, path)
     }
 
-    private fun onScreen(): Boolean {
+    internal fun onScreen(): Boolean {
         val v = view ?: return false
         if (!isResumed || !v.isShown) return false
         val r = Rect()

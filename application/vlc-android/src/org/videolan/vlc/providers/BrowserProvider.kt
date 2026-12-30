@@ -208,7 +208,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
             discoveryJob = launch(coroutineContextProvider.Main) { filesFlow(url).collect { findMedia(it)?.let { item -> addMedia(item) } } }
         } else {
             val files = filesFlow(url).mapNotNull { findMedia(it) }.toList().toMutableList()
-            withContext(coroutineContextProvider.IO) { sort(files) }
+            sortLoaded(files)
             dataset.value = files
             computeHeaders(files)
             parseSubDirectories(files)
@@ -224,6 +224,14 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
      */
     fun sort(files: MutableList<MediaLibraryItem>) {
         getComparator(if (isComparatorAboutFilename())  files.determineMaxNbOfDigits() else 0)?.let { files.apply { this.sortWith(it) } } ?: if (desc) files.apply { reverse() } else { }
+    }
+
+    /** Sorts what was just read, once more when another order was chosen meanwhile */
+    private suspend fun sortLoaded(files: MutableList<MediaLibraryItem>) {
+        do {
+            val order = sort to desc
+            withContext(coroutineContextProvider.IO) { sort(files) }
+        } while (order != sort to desc)
     }
 
     suspend fun browseUrl(url: String): List<MediaLibraryItem> {
@@ -250,7 +258,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
 
     protected open suspend fun refreshImpl() {
         val files = filesFlow().mapNotNull { findMedia(it) }.toList() as MutableList<MediaLibraryItem>
-        withContext(coroutineContextProvider.IO) { sort(files) }
+        sortLoaded(files)
         dataset.value = files
         computeHeaders(files)
         parseSubDirectories(files)

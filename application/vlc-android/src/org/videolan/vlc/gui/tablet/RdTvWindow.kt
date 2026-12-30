@@ -891,6 +891,12 @@ object RdTvWindow {
         return null
     }
 
+    /** The media folders' page, when it is the tab on the screen */
+    private fun foldersPage(fm: androidx.fragment.app.FragmentManager): org.videolan.vlc.gui.RdMediaFoldersFragment? =
+            fm.fragments.filter { it.isAdded }.firstNotNullOfOrNull { f ->
+                (f as? org.videolan.vlc.gui.RdMediaFoldersFragment)?.takeIf { it.onScreen() } ?: foldersPage(f.childFragmentManager)
+            }
+
     /** The page's list is in the grid (its cards are taller than the design's rows of 32) */
     private fun inGrid(activity: AudioPlayerContainerActivity): Boolean? {
         val page = viewPage(activity.supportFragmentManager) ?: return null
@@ -904,6 +910,11 @@ object RdTvWindow {
      * "Name Z → A", "Insertion date Newest first"...), the current one with the accent's check. False without a page.
      */
     private fun sortPopup(activity: AudioPlayerContainerActivity, anchor: View): Boolean {
+        // (the page of folders inside Videos and Music has its own orders)
+        foldersPage(activity.supportFragmentManager)?.let {
+            it.chooseSort()
+            return true
+        }
         val page = viewPage(activity.supportFragmentManager) ?: return false
         val model = runCatching { page.viewModel }.getOrNull() ?: return false
         val library = page.shownProvider
@@ -922,8 +933,12 @@ object RdTvWindow {
                 org.videolan.medialibrary.interfaces.Medialibrary.NbMedia to Triple(s(R.string.sortby_number), s(R.string.sortby_number_asc), s(R.string.sortby_number_desc)),
         ).filter { (library ?: model).canSortBy(it.first) }
         if (orders.isEmpty()) return false
-        val shownDesc = library?.desc ?: model.desc
-        val current = (library?.sort ?: model.sort).takeIf { it != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT } ?: org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        // (a folder's list keeps its own order: the one saved may be of another kind of folder)
+        val files = (model as? org.videolan.vlc.viewmodels.browser.BrowserModel)?.provider
+        val sort = library?.sort ?: files?.sort ?: model.sort
+        val own = orders.any { it.first == sort }
+        val current = if (own) sort else if (files != null) org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILENAME else org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        val shownDesc = (library?.desc ?: files?.desc ?: model.desc) && (own || sort == org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT)
         val entries = orders.flatMap { (sort, names) ->
             listOf(false, true).map { desc ->
                 RdTvMenu.Entry("${names.first} ${if (desc) names.third else names.second}", checked = current == sort && shownDesc == desc) {

@@ -28,6 +28,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.videolan.medialibrary.Tools
@@ -82,12 +83,16 @@ open class BrowserModel(
 
     fun browseRoot() = provider.browseRoot()
 
+    // (one at a time: a slow one before must not come last)
+    private var sortJob: Job? = null
+
     /**
      * Sorts again. Useful on resume
      *
      */
     fun reSort() {
-        viewModelScope.launch {
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
             dataset.value = withContext(coroutineContextProvider.Default) {
                 val list = dataset.value.toMutableList()
                 provider.sort(list)
@@ -110,7 +115,8 @@ open class BrowserModel(
 
     @MainThread
     override fun sort(sort: Int) {
-        viewModelScope.launch {
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
             this@BrowserModel.sort = sort
             desc = if (sort == Medialibrary.SORT_DEFAULT) false else !desc
             provider.sort = sort
