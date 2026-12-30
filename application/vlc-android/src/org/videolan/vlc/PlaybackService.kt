@@ -1941,7 +1941,8 @@ class PlaybackService : MediaBrowserServiceCompat(), LifecycleOwner, CoroutineSc
         if (!hadMedia) return
         if (!wasOnRenderer && item != null) {
             audioFocusHelper.changeAudioFocus(false)
-            if (reopen) playlistManager.restartAt(getTime(), !isPlaying)
+            // (one that is still opening is not paused: the device was chosen before anything played)
+            if (reopen) playlistManager.restartAt(getTime(), isPaused)
         } else if (wasOnRenderer && item == null) {
             if (failed) playlistManager.restartAt(castTime.coerceAtLeast(0L), pausedThere)
             else if (castTime > 0L) setTime(castTime)
