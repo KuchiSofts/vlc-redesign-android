@@ -1,5 +1,5 @@
 /*
- * VLC Redesign, casting to DLNA TVs: gives ONE file to ONE device while it casts.
+ * VLC Redesign, casting to DLNA TVs: gives ONE media to ONE device while it casts.
  *
  * A device plays an address, so the phone has to serve the file. Only the media of the cast is served, on a path
  * nobody can guess, on the address the device reaches the phone at, to the device's address alone, and only until
@@ -23,10 +23,14 @@ import kotlin.concurrent.thread
 class DlnaFileServer(private val source: Source, private val kind: String, extension: String, address: InetAddress,
                      port: Int = 0, private val allowed: (InetAddress) -> Boolean) : Closeable {
 
-    /** the file: its size, and its bytes from a place on */
+    /**
+     * the file: its size, and its bytes from a place on. A [size] below 0 is a stream (a channel, [DlnaRelay]): it has
+     * no places, each [open] begins it again, and the one before is over by then
+     */
     interface Source {
         val size: Long
         fun open(from: Long): InputStream
+        fun close() {}
     }
 
     /** the file's path: 128 random bits, and its extension (some TVs look at it) */
@@ -83,6 +87,13 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
             open.forEach { close(it) }
             open.clear()
         }
+        // (after the connections: what still waits for one of them would hold it)
+        source.close()
+    }
+
+    /** a stream goes to one connection: the ones before [socket] end */
+    private fun only(socket: Socket) = synchronized(open) {
+        open.filter { it !== socket }.forEach { open.remove(it); close(it) }
     }
 
     private fun answer(socket: Socket) {
@@ -97,6 +108,14 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
         if (request[0] != "GET" && request[0] != "HEAD") return send("405 Method Not Allowed", "Allow: GET, HEAD", "Content-Length: 0")
 
         val size = source.size
+        if (size < 0L) {
+            // (as the desktop's output gives it: no length, no ranges, over when the connection is)
+            if (request[0] == "GET") only(socket)
+            out.write(("HTTP/1.0 200 OK\r\nContent-Type: $kind\r\nCache-Control: no-cache\r\ntransferMode.dlna.org: Streaming\r\n" +
+                    "contentFeatures.dlna.org: ${Dlna.FEATURES_STREAM}\r\n\r\n").toByteArray(Charsets.US_ASCII))
+            if (request[0] == "GET") source.open(0L).use { it.copyTo(out, 65536) }
+            return
+        }
         val asked = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()
         val range = range(asked, size)
         if (range != null && range.isEmpty()) return send("416 Range Not Satisfiable", "Content-Range: bytes */$size", "Content-Length: 0")
