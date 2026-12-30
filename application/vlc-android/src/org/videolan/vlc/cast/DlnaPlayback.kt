@@ -79,6 +79,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     /** the stream played (null: a file), and the time of the media it was begun at */
     private var streamed: Media? = null
     private var base = 0L
+    /** how many answers in a row were past the stream's length */
+    private var past = 0
 
     // (the caller's own)
     /** the media open, and whether it is a channel stopped by a pause: Play begins it again, at what is on by then */
@@ -200,6 +202,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         length = 0L
         streamed = media.takeIf { it.stream }
         base = if (media.stream) from else 0L
+        past = 0
         startAt = if (from >= 1000L && !media.stream) from else -1L
         target = -1L
         settling = 0
@@ -334,8 +337,11 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private fun where(id: Int, place: Map<String, String>) {
         length(id, place)
         // (a TV that never says where it is: counted here. One that says 0:00 all along does not play)
-        val t = Dlna.ms(place["RelTime"]).let { if (it > 0L || it == 0L && streamed == null) it else counted } + base
-        streamed?.takeIf { it.length in 1L until t - 5_000L }?.let {
+        val said = Dlna.ms(place["RelTime"])
+        val t = said.let { if (it > 0L || it == 0L && streamed == null) it else counted } + base
+        // (three times in a row: a TV may still say the time of the place before)
+        past = if (said > 0L && streamed?.let { it.length in 1L until t - 5_000L } == true) past + 1 else 0
+        if (past >= 3) streamed?.let {
             it.endless = true
             it.length = 0L
             length = 0L

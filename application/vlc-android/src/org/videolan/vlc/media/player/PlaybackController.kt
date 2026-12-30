@@ -234,12 +234,12 @@ class PlaybackController(
     fun openedWithoutVideo() = openedNoVideo && playlistManager.getCurrentMedia()?.type == MediaWrapper.TYPE_VIDEO
 
     /**
-     * VLC Redesign: the media opened again at [time], paused if [paused], in place and without asking where to resume
+     * VLC Redesign: the media opened again at [time] (-1: where it starts by itself), paused if [paused], in place and without asking where to resume
      * (the video effects, which need a new media player; casting: Try again, back here after a failure, another device)
      */
     fun reopenAt(time: Long, paused: Boolean) {
         if (!playQueue.hasMedia()) return
-        effectsResumeTime = time.coerceAtLeast(0L)
+        effectsResumeTime = time
         playlistManager.launch { playIndex(playlistManager.currentIndex, if (paused) MediaWrapper.MEDIA_PAUSED else 0, forceResume = true) }
     }
 
