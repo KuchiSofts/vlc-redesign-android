@@ -359,6 +359,9 @@ class DlnaTest {
         assertTrue("Pause" in tv.asked)
         Thread.sleep(60)
         val plays = tv.asked.toList().count { it == "Play" }
+        // (a dragged bar asks more than once, and the TV has said STOPPED in between)
+        s.seek(40_000L)
+        Thread.sleep(200)
         s.seek(30_000L)
         Thread.sleep(200)
         assertEquals(plays, tv.asked.toList().count { it == "Play" })

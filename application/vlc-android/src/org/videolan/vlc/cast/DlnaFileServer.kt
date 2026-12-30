@@ -91,6 +91,9 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
         source.close()
     }
 
+    /** ([close] never waits for it: it ends the connections, and whoever holds this goes on) */
+    private val streaming = Any()
+
     /** a stream goes to one connection: the ones before [socket] end */
     private fun only(socket: Socket) = synchronized(open) {
         open.filter { it !== socket }.forEach { open.remove(it); close(it) }
@@ -110,10 +113,17 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
         val size = source.size
         if (size < 0L) {
             // (as the desktop's output gives it: no length, no ranges, over when the connection is)
-            if (request[0] == "GET") only(socket)
-            out.write(("HTTP/1.0 200 OK\r\nContent-Type: $kind\r\nCache-Control: no-cache\r\ntransferMode.dlna.org: Streaming\r\n" +
-                    "contentFeatures.dlna.org: ${Dlna.FEATURES_STREAM}\r\n\r\n").toByteArray(Charsets.US_ASCII))
-            if (request[0] == "GET") source.open(0L).use { it.copyTo(out, 65536) }
+            // (one at a time: of two requests, the one that came later stays)
+            val input = if (request[0] == "GET") synchronized(streaming) {
+                if (socket.isClosed) return
+                only(socket)
+                source.open(0L)
+            } else null
+            input.use {
+                out.write(("HTTP/1.0 200 OK\r\nContent-Type: $kind\r\nCache-Control: no-cache\r\ntransferMode.dlna.org: Streaming\r\n" +
+                        "contentFeatures.dlna.org: ${Dlna.FEATURES_STREAM}\r\n\r\n").toByteArray(Charsets.US_ASCII))
+                it?.copyTo(out, 65536)
+            }
             return
         }
         val asked = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()

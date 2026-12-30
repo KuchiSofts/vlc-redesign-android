@@ -92,7 +92,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     private var mediaplayerEventListener: MediaPlayerEventListener? = null
-    internal suspend fun startPlayback(media: IMedia, listener: MediaPlayerEventListener, time: Long, source: Uri? = null) {
+    internal suspend fun startPlayback(media: IMedia, listener: MediaPlayerEventListener, time: Long, source: Uri? = null, title: String? = null) {
         val id = ++opening
         val device = dlna
         // (what the one before still says there is not this one's)
@@ -122,9 +122,9 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
                 // (a playlist file or a folder: over at once, as in the media player, and its items come next)
                 device.stop()
                 dlnaEvents.ended()
-            } else if (uri.scheme != "fd") {
+            } else if (uri.scheme !in listOf(null, "fd", "missing")) {
                 val file = if (uri.scheme == "file" || uri.scheme == "content") withContext(Dispatchers.IO) { dlnaMedia(media, uri) }
-                else dlnaStream(uri, id)
+                else dlnaStream(uri, title, id)
                 if (id != opening || device !== dlna) return
                 updateProgress(newTime = time)
                 onEvent(DlnaEvent(MediaPlayer.Event.Opening))
@@ -400,22 +400,38 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     /** a network address (a channel, a film on a share) for the TV: libvlc reads it here, and the TV gets what it read */
-    private fun dlnaStream(uri: Uri, id: Int): DlnaPlayback.Media {
+    private fun dlnaStream(uri: Uri, known: String?, id: Int): DlnaPlayback.Media {
         val address = uri.toString()
-        // (never libvlc's title of it: that is the whole address)
+        // (never the address: the last part of it only when it is a file's name, it may be a key of the account else)
+        val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
         val title = (if (TvPlayback.isCurrent(address)) TvPlayback.channel()?.name else null)
-                ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "VLC"
+                ?: known?.takeIf { it.isNotBlank() && "://" !in it && it != name && !address.endsWith(it) }
+                ?: name.takeIf { it.matches(Regex(".+\\.[A-Za-z0-9]{2,4}")) } ?: "VLC"
         val options = listOfNotNull(settings.getString(HTTP_USER_AGENT, null)?.let { ":http-user-agent=$it" }) + TvPlayback.mediaOptions(address)
         // (HLS gives a channel the length of its last few pieces: it is none)
         val live = TvPlayback.isCurrent(address) && TvPlayback.catchup == null
+        val hls = uri.path.orEmpty().endsWith(".m3u8", true)
         lateinit var media: DlnaPlayback.Media
         media = DlnaPlayback.Media(title, "", null, 0L, true) { from ->
-            DlnaRelay(VLCInstance.getInstance(context), uri, options, from, { if (!live) media.length = it }) {
+            DlnaRelay(VLCInstance.getInstance(context), uri, options, if (live) 0L else from, { if (!live && !(hls && it < 120_000L)) media.length = it }, { if (id == opening && dlna != null) launch { opened(uri, options, id) } }) {
                 // (the address does not open or broke off: not the TV's doing)
                 if (id == opening && dlna != null) CastController.notForDevice()
             }
         }
         return media
+    }
+
+    /** the address was a list (.m3u, a site's page): its items come next, as after any other list */
+    private suspend fun opened(uri: Uri, options: List<String>, id: Int) {
+        dlna?.stop()
+        withContext(Dispatchers.IO) {
+            val list = org.videolan.libvlc.Media(VLCInstance.getInstance(context), uri)
+            options.forEach { list.addOption(it) }
+            list.parse(IMedia.Parse.ParseNetwork)
+            if (id == opening && !mediaplayer.isReleased) mediaplayer.media = list
+            list.release()
+        }
+        if (id == opening && dlna != null) dlnaEvents.ended()
     }
 
     private class DlnaFile(private val file: () -> java.io.FileInputStream) : DlnaFileServer.Source {

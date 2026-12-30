@@ -18,10 +18,12 @@ import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.ILibVLC
 import java.io.IOException
 import java.io.InputStream
+import kotlin.concurrent.thread
 
-/** [from]: where it starts (ms); [length]: told its length, if it has one; [failed]: it can't be read. Both on the main thread */
+/** [from]: where it starts (ms); [length]: told its length, if it has one; [list]: it was a list of others; [failed]: it can't be
+ * read. All on the main thread */
 class DlnaRelay(private val libvlc: ILibVLC, private val uri: Uri, private val options: List<String>, private val from: Long,
-                private val length: (Long) -> Unit, private val failed: () -> Unit) : DlnaFileServer.Source {
+                private val length: (Long) -> Unit, private val list: () -> Unit, private val failed: () -> Unit) : DlnaFileServer.Source {
 
     override val size = -1L
 
@@ -50,24 +52,37 @@ class DlnaRelay(private val libvlc: ILibVLC, private val uri: Uri, private val o
             p.setEventListener { event ->
                 when (event.type) {
                     MediaPlayer.Event.LengthChanged -> if (event.lengthChanged > 0L) length(event.lengthChanged)
-                    // (the TV plays what it has, and then finds the end)
-                    MediaPlayer.Event.EndReached -> over(p, write)
-                    MediaPlayer.Event.EncounteredError -> if (over(p, write)) failed()
+                    // (its output keeps the pipe until it is stopped; the TV plays what it has, and then finds the end)
+                    MediaPlayer.Event.EndReached -> if (p === player) {
+                        val items = p.media?.let { m -> m.subItems().let { l -> l.count.also { l.release() } }.also { m.release() } } ?: 0
+                        thread(name = "DlnaRelay") { over(p) }
+                        if (items > 0) list()
+                    }
+                    MediaPlayer.Event.EncounteredError -> if (p === player) {
+                        thread(name = "DlnaRelay") { over(p) }
+                        failed()
+                    }
                 }
             }
             p.play()
+            // (the TV has left: libvlc would read on at full speed, for nobody. The pipe goes first, see [end])
+            return object : ParcelFileDescriptor.AutoCloseInputStream(read) {
+                override fun close() {
+                    super.close()
+                    over(p)
+                }
+            }
         } catch (e: Exception) {
             read.close()
             end()
             throw IOException("no stream", e)
         }
-        return ParcelFileDescriptor.AutoCloseInputStream(read)
     }
 
-    /** libvlc is through: the pipe ends for its reader. False when it was stopped here (the main thread: it never waits for [end]) */
-    private fun over(p: MediaPlayer, write: ParcelFileDescriptor): Boolean {
-        write.close()
-        return p === player
+    /** [p] is through, unless another one plays by now. Never on the main thread: it waits for libvlc */
+    @Synchronized
+    private fun over(p: MediaPlayer) {
+        if (p === player) end()
     }
 
     /**

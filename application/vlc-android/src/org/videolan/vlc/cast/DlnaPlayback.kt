@@ -57,7 +57,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private var server: DlnaFileServer? = null
     private var polling: ScheduledFuture<*>? = null
     private var played = false
-    @Volatile private var state = ""
+    private var state = ""
     private var length = 0L
     /** to go there once it plays (a TV refuses to seek before); -1: nowhere */
     private var startAt = -1L
@@ -82,6 +82,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private var media: Media? = null
     private var held = false
     private var begun = 0L
+    /** paused, as asked here or on the device's own remote: another place in a stream is opened paused then */
+    @Volatile private var halted = false
 
     /** plays [media] from [from], or gets it ready there when [paused] */
     fun open(media: Media, from: Long, paused: Boolean) {
@@ -89,6 +91,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         this.media = media
         held = false
         begun = from
+        halted = paused
         run {
             end()
             start(id, media, from, paused)
@@ -97,6 +100,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
 
     fun play() {
         media?.takeIf { held }?.let { return open(it, begun, false) }
+        halted = false
         command {
             waiting = false
             playAgain = !ask("Play", "Speed" to "1")
@@ -104,6 +108,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     }
 
     fun pause() {
+        halted = true
         val channel = media?.let { it.stream && it.length <= 0L } == true
         if (!channel) return command {
             // (refused: it stays as it is, and the next answer says so)
@@ -123,7 +128,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     fun seek(ms: Long) {
         val m = media
         if (m?.stream == true) {
-            if (m.length > 0L) open(m, ms, state == "PAUSED_PLAYBACK")
+            if (m.length > 0L) open(m, ms, halted)
         } else command { if (played) goTo(ms) else startAt = ms }
     }
 
@@ -283,7 +288,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                             startAt = -1L
                         }
                     }
-                    if (state != now) tell(id) { playing() }
+                    if (state != now) tell(id) { halted = false; playing() }
                     val clock = System.nanoTime()
                     if (countedAt != 0L) counted += (clock - countedAt) / 1_000_000L
                     countedAt = clock
@@ -291,7 +296,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                 }
                 "PAUSED_PLAYBACK" -> {
                     playAgain = false
-                    if (state != now && played) tell(id) { paused() }
+                    if (state != now && played) tell(id) { halted = true; paused() }
                     if (played) where(id, place)
                 }
                 "STOPPED", "NO_MEDIA_PRESENT" -> if (!waiting && ++stopped >= when {

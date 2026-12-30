@@ -354,7 +354,7 @@ class PlaybackController(
                 }
             }
             media.setEventListener(eventHandler)
-            player.startPlayback(media, eventHandler, start, mw.uri)
+            player.startPlayback(media, eventHandler, start, mw.uri, mw.title)
             player.setSlaves(media, mw)
             if (browserAudioActive) player.setVolume(0)
             playlistManager.newMedia = true
