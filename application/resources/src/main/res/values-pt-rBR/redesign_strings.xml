@@ -713,4 +713,6 @@
     <string name="rd_file_gone">O arquivo %1$s foi excluído ou movido.</string>
     <string name="rd_include_subfolders">Incluir subpastas</string>
     <string name="rd_modified">Modificado</string>
+    <string name="rd_sort_largest">Maiores primeiro</string>
+    <string name="rd_sort_smallest">Menores primeiro</string>
 </resources>

@@ -245,7 +245,7 @@ class FastScroller : LinearLayout, Observer<HeadersIndex>, SchedulerCallback, Ap
                 currentAnimator?.cancel()
             scheduler.cancelAction(HIDE_SCROLLER)
             scheduler.cancelAction(HIDE_HANDLE)
-            if (showBubble && bubble.visibility == GONE)
+            if (showBubble && provider?.headers?.isEmpty != true && bubble.visibility == GONE)
                 showBubble()
             setRecyclerViewPosition(event.y)
             return true

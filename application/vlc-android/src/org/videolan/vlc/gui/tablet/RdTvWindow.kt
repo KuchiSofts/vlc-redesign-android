@@ -891,6 +891,12 @@ object RdTvWindow {
         return null
     }
 
+    /** The media folders' page, when it is the tab on the screen */
+    private fun foldersPage(fm: androidx.fragment.app.FragmentManager): org.videolan.vlc.gui.RdMediaFoldersFragment? =
+            fm.fragments.filter { it.isAdded }.firstNotNullOfOrNull { f ->
+                (f as? org.videolan.vlc.gui.RdMediaFoldersFragment)?.takeIf { it.onScreen() } ?: foldersPage(f.childFragmentManager)
+            }
+
     /** The page's list is in the grid (its cards are taller than the design's rows of 32) */
     private fun inGrid(activity: AudioPlayerContainerActivity): Boolean? {
         val page = viewPage(activity.supportFragmentManager) ?: return null
@@ -904,8 +910,14 @@ object RdTvWindow {
      * "Name Z → A", "Insertion date Newest first"...), the current one with the accent's check. False without a page.
      */
     private fun sortPopup(activity: AudioPlayerContainerActivity, anchor: View): Boolean {
+        // (the page of folders inside Videos and Music has its own orders)
+        foldersPage(activity.supportFragmentManager)?.let {
+            it.chooseSort()
+            return true
+        }
         val page = viewPage(activity.supportFragmentManager) ?: return false
         val model = runCatching { page.viewModel }.getOrNull() ?: return false
+        val library = page.shownProvider
         fun s(id: Int) = activity.getString(id)
         // (sort, its name, the ascending order's name, the descending order's name)
         val orders = listOf(
@@ -915,18 +927,22 @@ object RdTvWindow {
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALBUM to Triple(s(R.string.sortby_album_name), s(R.string.sort_alpha_asc), s(R.string.sort_alpha_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_DURATION to Triple(s(R.string.sortby_length), s(R.string.sortby_length_asc), s(R.string.sortby_length_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_INSERTIONDATE to Triple(s(R.string.sortby_date_insertion), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
-                org.videolan.medialibrary.interfaces.Medialibrary.SORT_LASTMODIFICATIONDATE to Triple(s(R.string.sortby_date_last_modified), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
+                org.videolan.medialibrary.interfaces.Medialibrary.SORT_LASTMODIFICATIONDATE to Triple(s(R.string.rd_modified), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
+                org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILESIZE to Triple(s(R.string.file_size), s(R.string.rd_sort_smallest), s(R.string.rd_sort_largest)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_RELEASEDATE to Triple(s(R.string.sortby_date_release), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.NbMedia to Triple(s(R.string.sortby_number), s(R.string.sortby_number_asc), s(R.string.sortby_number_desc)),
-        ).filter { model.canSortBy(it.first) }
+        ).filter { (library ?: model).canSortBy(it.first) }
         if (orders.isEmpty()) return false
-        val current = model.sort.takeIf { it != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT } ?: org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        // (a folder's list keeps its own order: the one saved may be of another kind of folder)
+        val files = (model as? org.videolan.vlc.viewmodels.browser.BrowserModel)?.provider
+        val sort = library?.sort ?: files?.sort ?: model.sort
+        val own = orders.any { it.first == sort }
+        val current = if (own) sort else if (files != null && sort != org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT) org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILENAME else org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALPHA
+        val shownDesc = (library?.desc ?: files?.desc ?: model.desc) && (own || sort == org.videolan.medialibrary.interfaces.Medialibrary.SORT_DEFAULT)
         val entries = orders.flatMap { (sort, names) ->
             listOf(false, true).map { desc ->
-                RdTvMenu.Entry("${names.first} ${if (desc) names.third else names.second}", checked = current == sort && model.desc == desc) {
-                    // the page's sort turns the order round on its second time: as many times as it takes
-                    if (model.sort != sort) page.sortBy(sort)
-                    if (model.desc != desc) page.sortBy(sort)
+                RdTvMenu.Entry("${names.first} ${if (desc) names.third else names.second}", checked = current == sort && shownDesc == desc) {
+                    page.onDisplaySettingChanged(org.videolan.vlc.gui.dialogs.CURRENT_SORT, sort to desc)
                 }
             }
         }

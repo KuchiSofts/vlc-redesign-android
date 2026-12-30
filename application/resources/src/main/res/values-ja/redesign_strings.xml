@@ -711,4 +711,6 @@
     <string name="rd_file_gone">ファイル %1$s は削除または移動されました。</string>
     <string name="rd_include_subfolders">サブフォルダーを含める</string>
     <string name="rd_modified">更新日時</string>
+    <string name="rd_sort_largest">サイズの大きい順</string>
+    <string name="rd_sort_smallest">サイズの小さい順</string>
 </resources>

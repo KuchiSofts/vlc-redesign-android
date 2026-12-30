@@ -691,4 +691,6 @@
     <string name="rd_file_gone">Fail %1$s telah dipadam atau dipindahkan.</string>
     <string name="rd_include_subfolders">Sertakan subfolder</string>
     <string name="rd_modified">Diubah suai</string>
+    <string name="rd_sort_largest">Terbesar Dahulu</string>
+    <string name="rd_sort_smallest">Terkecil Dahulu</string>
 </resources>

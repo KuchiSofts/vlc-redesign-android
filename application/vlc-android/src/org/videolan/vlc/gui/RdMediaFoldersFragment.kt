@@ -93,6 +93,7 @@ class RdMediaFoldersFragment : Fragment() {
         val added = getString(R.string.sortby_last_modified_date)
         val modified = getString(R.string.rd_modified)
         val length = getString(R.string.sortby_length)
+        val size = getString(R.string.file_size)
         return listOf(
             SortOption(Medialibrary.SORT_FILENAME, false, "$name: ${getString(R.string.sort_alpha_asc)}"),
             SortOption(Medialibrary.SORT_FILENAME, true, "$name: ${getString(R.string.sort_alpha_desc)}"),
@@ -101,9 +102,11 @@ class RdMediaFoldersFragment : Fragment() {
             SortOption(Medialibrary.SORT_LASTMODIFICATIONDATE, true, "$modified: ${getString(R.string.sort_date_desc)}"),
             SortOption(Medialibrary.SORT_LASTMODIFICATIONDATE, false, "$modified: ${getString(R.string.sort_date_asc)}"),
             SortOption(Medialibrary.SORT_DURATION, true, "$length: ${getString(R.string.sortby_length_desc)}"),
-            SortOption(Medialibrary.SORT_DURATION, false, "$length: ${getString(R.string.sortby_length_asc)}"))
+            SortOption(Medialibrary.SORT_DURATION, false, "$length: ${getString(R.string.sortby_length_asc)}"),
+            SortOption(Medialibrary.SORT_FILESIZE, true, "$size: ${getString(R.string.rd_sort_largest)}"),
+            SortOption(Medialibrary.SORT_FILESIZE, false, "$size: ${getString(R.string.rd_sort_smallest)}"))
     }
-    private fun sortIndex() = Settings.getInstance(requireContext()).getInt(sortKey, 0).coerceIn(0, 7)
+    private fun sortIndex() = Settings.getInstance(requireContext()).getInt(sortKey, 0).coerceIn(0, sortOptions().lastIndex)
     private fun sortOption() = sortOptions()[sortIndex()]
 
     private val back = object : OnBackPressedCallback(false) {
@@ -191,7 +194,7 @@ class RdMediaFoldersFragment : Fragment() {
         return page
     }
 
-    private fun chooseSort() {
+    internal fun chooseSort() {
         val ctx = context ?: return
         val options = sortOptions()
         val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
@@ -280,7 +283,7 @@ class RdMediaFoldersFragment : Fragment() {
         outState.putString(KEY_PATH, path)
     }
 
-    private fun onScreen(): Boolean {
+    internal fun onScreen(): Boolean {
         val v = view ?: return false
         if (!isResumed || !v.isShown) return false
         val r = Rect()

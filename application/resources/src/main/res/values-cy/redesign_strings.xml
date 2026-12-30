@@ -705,4 +705,6 @@
     <string name="rd_file_gone">Mae\'r ffeil %1$s wedi\'i dileu neu ei symud.</string>
     <string name="rd_include_subfolders">Cynnwys is-ffolderi</string>
     <string name="rd_modified">Addaswyd</string>
+    <string name="rd_sort_largest">Mwyaf yn Gyntaf</string>
+    <string name="rd_sort_smallest">Lleiaf yn Gyntaf</string>
 </resources>

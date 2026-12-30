@@ -713,4 +713,6 @@
     <string name="rd_file_gone">Het bestand %1$s is verwijderd of verplaatst.</string>
     <string name="rd_include_subfolders">Inclusief submappen</string>
     <string name="rd_modified">Gewijzigd</string>
+    <string name="rd_sort_largest">Grootste eerst</string>
+    <string name="rd_sort_smallest">Kleinste eerst</string>
 </resources>

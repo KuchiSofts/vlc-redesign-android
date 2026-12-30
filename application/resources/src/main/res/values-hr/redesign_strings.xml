@@ -697,4 +697,6 @@
     <string name="rd_file_gone">Datoteka %1$s je izbrisana ili premještena.</string>
     <string name="rd_include_subfolders">Uključi podmape</string>
     <string name="rd_modified">Izmijenjeno</string>
+    <string name="rd_sort_largest">Prvo najveće</string>
+    <string name="rd_sort_smallest">Prvo najmanje</string>
 </resources>

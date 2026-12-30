@@ -53,9 +53,11 @@ import org.videolan.resources.AndroidDevices
 import org.videolan.resources.CRASH_HAPPENED
 import org.videolan.resources.EXPORT_SETTINGS_FILE
 import org.videolan.resources.EXTRA_TARGET
+import org.videolan.resources.util.startMedialibrary
 import org.videolan.tools.KEY_INCOGNITO
 import org.videolan.tools.KEY_LAST_SESSION_CRASHED
 import org.videolan.tools.KEY_MEDIALIBRARY_AUTO_RESCAN
+import org.videolan.tools.KEY_MEDIALIBRARY_FIRST_SCAN
 import org.videolan.tools.KEY_OBSOLETE_RESTORE_FILE_WARNED
 import org.videolan.tools.KEY_SHOW_UPDATE
 import org.videolan.tools.PERMISSION_NEVER_ASK
@@ -253,6 +255,8 @@ class MainActivity : ContentActivity(),
             }?.show()
             settings.putSingle(PERMISSION_NEXT_ASK, System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2))
         }
+        // the storage's permission may have been given in the system's own page: the first scan waits for it
+        if (settings.getBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false) && Medialibrary.getInstance().isStarted) startMedialibrary()
         updateIncognitoModeIcon()
         configurationChanged(getScreenWidth())
     }

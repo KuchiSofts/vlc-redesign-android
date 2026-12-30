@@ -396,7 +396,7 @@ open class HeaderMediaListActivity : AudioPlayerContainerActivity(), IEventsHand
         when (item.itemId) {
             R.id.ml_menu_display_options -> {
                 //filter all sorts and keep only applicable ones
-                val sorts = arrayListOf(Medialibrary.TrackId, Medialibrary.SORT_ALPHA, Medialibrary.SORT_FILENAME, Medialibrary.SORT_ARTIST, Medialibrary.SORT_ALBUM, Medialibrary.SORT_DURATION, Medialibrary.SORT_RELEASEDATE, Medialibrary.SORT_LASTMODIFICATIONDATE, Medialibrary.SORT_FILESIZE, Medialibrary.NbMedia).filter {
+                val sorts = arrayListOf(Medialibrary.TrackId, Medialibrary.SORT_ALPHA, Medialibrary.SORT_FILENAME, Medialibrary.SORT_ARTIST, Medialibrary.SORT_ALBUM, Medialibrary.SORT_DURATION, Medialibrary.SORT_RELEASEDATE, Medialibrary.SORT_LASTMODIFICATIONDATE, Medialibrary.SORT_FILESIZE, Medialibrary.NbMedia, Medialibrary.SORT_INSERTIONDATE).filter {
                     viewModel.canSortBy(it)
                 }
                 //Open the display settings Bottom sheet
@@ -421,8 +421,10 @@ open class HeaderMediaListActivity : AudioPlayerContainerActivity(), IEventsHand
         when (key) {
             CURRENT_SORT -> {
                 @Suppress("UNCHECKED_CAST") val sort = value as Pair<Int, Boolean>
-                viewModel.desc = sort.second
-                viewModel.sort(sort.first)
+                viewModel.tracksProvider.sort = sort.first
+                viewModel.tracksProvider.desc = sort.second
+                viewModel.tracksProvider.saveSort()
+                viewModel.refresh()
             }
             SHOW_TRACK_NUMBER -> {
                 val checked = value as Boolean

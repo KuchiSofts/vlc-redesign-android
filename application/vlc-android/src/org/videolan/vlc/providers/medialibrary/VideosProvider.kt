@@ -35,7 +35,8 @@ class VideosProvider(val folder : Folder?, val group: VideoGroup?, context: Cont
 
     override fun canSortByFileNameName() = true
     override fun canSortByDuration() = true
-    override fun canSortByLastModified() = folder == null
+    override fun canSortByLastModified() = true
+    override fun canSortByFileSize() = true
     override fun canSortByInsertionDate() = group == null
     override val isVideoPermDependant = true
 

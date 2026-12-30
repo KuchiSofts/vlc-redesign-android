@@ -718,4 +718,6 @@
     <string name="rd_file_gone">Файл %1$s видалено або переміщено.</string>
     <string name="rd_include_subfolders">Включно з підтеками</string>
     <string name="rd_modified">Змінено</string>
+    <string name="rd_sort_largest">Спершу більші</string>
+    <string name="rd_sort_smallest">Спершу менші</string>
 </resources>

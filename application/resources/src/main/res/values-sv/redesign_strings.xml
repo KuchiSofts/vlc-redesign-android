@@ -713,4 +713,6 @@
     <string name="rd_file_gone">Filen %1$s har tagits bort eller flyttats.</string>
     <string name="rd_include_subfolders">Inkludera undermappar</string>
     <string name="rd_modified">Ändrad</string>
+    <string name="rd_sort_largest">Störst först</string>
+    <string name="rd_sort_smallest">Minst först</string>
 </resources>

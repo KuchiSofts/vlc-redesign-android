@@ -1,0 +1,184 @@
+From e2460236366774fecfee830c7b57a4e30f8700a4 Mon Sep 17 00:00:00 2001
+From: KuchiSofts <32385966+KuchiSofts@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 03:31:51 +0000
+Subject: [PATCH] Sort media by their own file, and a genre's albums by date
+
+A media with a subtitle file or a sound track beside it has more than one
+file. By size or by modification date it was listed once for each of them,
+and as many media fell off the end of the list. Only the main file counts.
+
+The albums of a genre by insertion date or by play count made a request
+with two GROUP BY, which SQLite refuses with an exception.
+
+The tracks of a genre knew four orders only, and fell back to their own in
+silence. They take every order of a media now. A search inside a folder,
+sorted by the file, read the file's columns into the media.
+
+Groups had no order by size, and their date was the one of the group's row.
+Both come from the files of their media now.
+---
+ src/Album.cpp      | 10 ++++++++--
+ src/Media.cpp      | 48 +++++++++++++++-------------------------------
+ src/MediaGroup.cpp | 16 +++++++++++++++-
+ 3 files changed, 38 insertions(+), 36 deletions(-)
+
+diff --git a/src/Album.cpp b/src/Album.cpp
+index ceb06c1d..84bcb46f 100644
+--- a/src/Album.cpp
++++ b/src/Album.cpp
+@@ -1005,7 +1005,10 @@ Query<IAlbum> Album::fromGenre( MediaLibraryPtr ml, int64_t genreId,
+     if ( cond.empty() == false )
+         req += " AND" + cond;
+ 
+-    std::string groupAndOrderBy = "GROUP BY m.album_id" + orderBy( params );
++    auto groupAndOrderBy = orderBy( params );
++    /* Some orders come with their own GROUP BY, and there can only be one */
++    if ( groupAndOrderBy.find( "GROUP BY" ) == std::string::npos )
++        groupAndOrderBy = "GROUP BY m.album_id" + groupAndOrderBy;
+     return make_query<Album, IAlbum>( ml, "alb.*", std::move( req ),
+                                       std::move( groupAndOrderBy ), genreId ).build();
+ }
+@@ -1025,7 +1028,10 @@ Query<IAlbum> Album::searchFromGenre( MediaLibraryPtr ml, const std::string& pat
+     if ( cond.empty() == false )
+         req += " AND" + cond;
+ 
+-    std::string groupAndOrderBy = "GROUP BY m.album_id" + orderBy( params );
++    auto groupAndOrderBy = orderBy( params );
++    /* Some orders come with their own GROUP BY, and there can only be one */
++    if ( groupAndOrderBy.find( "GROUP BY" ) == std::string::npos )
++        groupAndOrderBy = "GROUP BY m.album_id" + groupAndOrderBy;
+     return make_query<Album, IAlbum>( ml, "alb.*", std::move( req ),
+                                       std::move( groupAndOrderBy ),
+                                       sqlite::Tools::sanitizePattern( pattern ),
+diff --git a/src/Media.cpp b/src/Media.cpp
+index ae6615f9..d172ef5c 100644
+--- a/src/Media.cpp
++++ b/src/Media.cpp
+@@ -922,6 +922,7 @@ Query<IMedia> Media::fromAlbum( MediaLibraryPtr ml, int64_t albumId, const Query
+ 
+     std::string sort;
+     if ( params == nullptr || params->sort == SortingCriteria::Default ||
++         params->sort == SortingCriteria::TrackNumber ||
+          params->sort == SortingCriteria::TrackId )
+     {
+         const bool desc = params != nullptr ? params->desc : false;
+@@ -1409,7 +1410,11 @@ std::string Media::addRequestJoin( SortingCriteria sort )
+         req += " LEFT JOIN " + Artist::Table::Name + " art ON m.artist_id = art.id_artist ";
+     }
+     if ( file == true )
+-        req += " LEFT JOIN " + File::Table::Name + " f ON m.id_media = f.media_id ";
++        /* Only the file which is the media itself: its subtitles and sound
++         * tracks would each list it once more, at their own size and date */
++        req += " LEFT JOIN " + File::Table::Name + " f ON m.id_media = f.media_id"
++               " AND f.type IN (" + utils::enum_to_string( IFile::Type::Main ) +
++               ", " + utils::enum_to_string( IFile::Type::Disc ) + ") ";
+ 
+     return req;
+ }
+@@ -2904,7 +2909,7 @@ Query<IMedia> Media::searchFromFolderId( MediaLibraryPtr ml,
+     if ( type != Type::Unknown )
+     {
+         req += " AND m.type = ?";
+-        return make_query<Media, IMedia>( ml, "*", req, sortRequest( params ),
++        return make_query<Media, IMedia>( ml, "m.*", req, sortRequest( params ),
+                                           folderId,
+                                           sqlite::Tools::sanitizePattern( pattern ),
+                                           type )
+@@ -3039,7 +3044,7 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
+                                       const QueryParameters* params,
+                                       bool forcePublic )
+ {
+-    std::string req = "FROM " + Table::Name + " m"
++    std::string req = "FROM " + Table::Name + " m" + addRequestJoin( params ) +
+             " WHERE m.genre_id = ?1 AND m.is_present = 1";
+     if ( included == IGenre::TracksIncluded::WithThumbnailOnly )
+     {
+@@ -3049,36 +3054,13 @@ Query<IMedia> Media::tracksFromGenre( MediaLibraryPtr ml, int64_t genreId,
+ 
+     req += addRequestConditions( params, forcePublic );
+ 
+-    std::string orderBy = "ORDER BY ";
+-    auto sort = params != nullptr ? params->sort : SortingCriteria::Default;
+-    auto desc = params != nullptr ? params->desc : false;
+-    switch ( sort )
+-    {
+-    case SortingCriteria::Duration:
+-        orderBy += "m.duration";
+-        break;
+-    case SortingCriteria::InsertionDate:
+-        orderBy += "m.insertion_date";
+-        break;
+-    case SortingCriteria::ReleaseDate:
+-        orderBy += "m.release_date";
+-        break;
+-    case SortingCriteria::Alpha:
+-        orderBy += "m.title";
+-        break;
+-    default:
+-        LOG_WARN( "Unsupported sorting criteria, falling back to SortingCriteria::Default" );
+-        /* fall-through */
+-    case SortingCriteria::Default:
+-        if ( desc == true )
+-            orderBy += "m.artist_id DESC, m.album_id DESC, m.disc_number DESC, m.track_number DESC, m.filename";
+-        else
+-            orderBy += "m.artist_id, m.album_id, m.disc_number, m.track_number, m.filename";
+-        break;
+-    }
+-
+-    if ( desc == true )
+-        orderBy += " DESC";
++    std::string orderBy;
++    if ( params != nullptr && params->sort != SortingCriteria::Default )
++        orderBy = sortRequest( params );
++    else if ( params != nullptr && params->desc == true )
++        orderBy = "ORDER BY m.artist_id DESC, m.album_id DESC, m.disc_number DESC, m.track_number DESC, m.filename DESC";
++    else
++        orderBy = "ORDER BY m.artist_id, m.album_id, m.disc_number, m.track_number, m.filename";
+     if ( included == IGenre::TracksIncluded::WithThumbnailOnly )
+         return make_query<Media, IMedia>( ml, "m.*", std::move( req ),
+                                           std::move( orderBy ), genreId,
+diff --git a/src/MediaGroup.cpp b/src/MediaGroup.cpp
+index 9efff4f5..51ac8ffc 100644
+--- a/src/MediaGroup.cpp
++++ b/src/MediaGroup.cpp
+@@ -25,6 +25,7 @@
+ #endif
+ 
+ #include "MediaGroup.h"
++#include "File.h"
+ #include "Media.h"
+ #include "database/SqliteQuery.h"
+ #include "medialibrary/IMediaLibrary.h"
+@@ -1711,6 +1712,15 @@ std::string MediaGroup::commonPattern( const std::string& groupName,
+ 
+ std::string MediaGroup::orderBy(const QueryParameters* params)
+ {
++    const auto includeMissing = params != nullptr && params->includeMissing;
++    auto filesValue = [includeMissing]( const char* value ) {
++        return std::string{ "(SELECT " } + value + " FROM " + File::Table::Name + " f"
++               " INNER JOIN " + Media::Table::Name + " m ON f.media_id = m.id_media"
++               " WHERE m.group_id = mg.id_group AND f.type IN (" +
++               utils::enum_to_string( IFile::Type::Main ) + ", " +
++               utils::enum_to_string( IFile::Type::Disc ) + ")" +
++               ( includeMissing ? ")" : " AND m.is_present != 0)" );
++    };
+     std::string req = "ORDER BY ";
+     auto sort = params != nullptr ? params->sort : SortingCriteria::Alpha;
+     auto desc = params != nullptr ? params->desc : false;
+@@ -1731,8 +1741,12 @@ std::string MediaGroup::orderBy(const QueryParameters* params)
+         case SortingCriteria::InsertionDate:
+             req += "mg.creation_date";
+             break;
++        /* By the files of its media: the group's own date is the one of its row */
+         case SortingCriteria::LastModificationDate:
+-            req += "mg.last_modification_date";
++            req += filesValue( "MAX(f.last_modification_date)" );
++            break;
++        case SortingCriteria::FileSize:
++            req += filesValue( "SUM(f.size)" );
+             break;
+         default:
+             LOG_WARN( "Unsupported sorting criteria for media groups: ",
+-- 
+2.47.3
+

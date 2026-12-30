@@ -3,10 +3,10 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Cast to DLNA TVs: they are in the Cast list beside the Chromecasts, and play the videos and music on this device.</item>
-        <item>A video cast while paused stays paused, where it was.</item>
-        <item>Live TV: Sign out turns the account off and forgets its login, its channels and its guide.</item>
-        <item>Live TV: an address with a port is saved as you typed it.</item>
-        <item>Online subtitles: Addic7ed is searched in every language you chose.</item>
+        <item>Sort videos, songs and folders by file size and by the date they were changed, both ways.</item>
+        <item>A film with a subtitle file beside it is listed once when you sort by size or date.</item>
+        <item>An artist\'s albums by release date come in the order you chose.</item>
+        <item>Android TV: the library loads right after the welcome of a new installation.</item>
+        <item>Access to your files given after the welcome starts the first scan by itself.</item>
     </string-array>
 </resources>

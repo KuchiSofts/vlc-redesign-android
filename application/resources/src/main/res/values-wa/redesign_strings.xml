@@ -726,4 +726,6 @@
     <string name="rd_file_gone">Li fitchî %1$s a stî disfacé ou bodjî.</string>
     <string name="rd_include_subfolders">Prinde les dizo-ridants</string>
     <string name="rd_modified">Dierin candjmint</string>
+    <string name="rd_sort_largest">Les pus grands d\' åbôrd</string>
+    <string name="rd_sort_smallest">Les pus ptits d\' åbôrd</string>
 </resources>

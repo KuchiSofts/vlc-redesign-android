@@ -693,4 +693,6 @@
     <string name="rd_file_gone">फाइल %1$s मेटाइएको वा सारिएको छ।</string>
     <string name="rd_include_subfolders">सबफोल्डरहरू समावेश गर्नुहोस्</string>
     <string name="rd_modified">परिमार्जित</string>
+    <string name="rd_sort_largest">ठूलो पहिले</string>
+    <string name="rd_sort_smallest">सानो पहिले</string>
 </resources>

@@ -77,15 +77,20 @@ class MediaBrowserTvFragment : BaseBrowserTvFragment<MediaLibraryItem>() {
             binding.emptyLoading.state = if (items.isEmpty()) EmptyLoadingState.EMPTY else EmptyLoadingState.NONE
 
             //headers
-            val nbColumns = if ((viewModel as MediaBrowserViewModel).sort == Medialibrary.SORT_ALPHA || (viewModel as MediaBrowserViewModel).sort == Medialibrary.SORT_DEFAULT) 9 else 1
+            val sort = (viewModel.provider as MedialibraryProvider<*>).sort
+            val nbColumns = if (sort == Medialibrary.SORT_ALPHA || sort == Medialibrary.SORT_DEFAULT) 9 else 1
 
             binding.headerList.layoutManager = GridLayoutManager(requireActivity(), nbColumns)
-            headerAdapter.sortType = (viewModel as MediaBrowserViewModel).sort
+            headerAdapter.sortType = sort
         }
 
         viewModel.provider.liveHeaders.observe(this) {
             updateHeaders(it)
             binding.list.invalidateItemDecorations()
+            // (a list by size has no headers to jump to)
+            animationDelegate.setVisibility(binding.imageButtonHeader, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
+            animationDelegate.setVisibility(binding.headerButton, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
+            animationDelegate.setVisibility(binding.headerDescription, if (viewModel.provider.headers.isEmpty) View.GONE else View.VISIBLE)
         }
 
         (viewModel.provider as MedialibraryProvider<*>).loading.observe(this) {

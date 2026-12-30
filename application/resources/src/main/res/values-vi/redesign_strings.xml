@@ -691,4 +691,6 @@
     <string name="rd_file_gone">Tệp %1$s đã bị xóa hoặc di chuyển.</string>
     <string name="rd_include_subfolders">Bao gồm thư mục con</string>
     <string name="rd_modified">Ngày sửa đổi</string>
+    <string name="rd_sort_largest">Lớn nhất trước</string>
+    <string name="rd_sort_smallest">Nhỏ nhất trước</string>
 </resources>

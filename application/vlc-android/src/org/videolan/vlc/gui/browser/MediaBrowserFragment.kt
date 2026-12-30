@@ -66,6 +66,7 @@ import org.videolan.vlc.viewmodels.MedialibraryViewModel
 import org.videolan.vlc.viewmodels.SortableModel
 import org.videolan.vlc.viewmodels.prepareOptionsMenu
 import org.videolan.vlc.viewmodels.sortMenuTitles
+import org.videolan.vlc.providers.medialibrary.MedialibraryProvider
 
 private const val TAG = "VLC/MediaBrowserFragment"
 private const val KEY_SELECTION = "key_selection"
@@ -89,6 +90,10 @@ abstract class MediaBrowserFragment<T : SortableModel> : BaseFragment(), Filtera
      * @param value the new display settings value
      */
     open fun onDisplaySettingChanged(key:String, value:Any) { }
+
+    /** The list of the library shown, which has its own order (null: not a page of the library) */
+    open val shownProvider: MedialibraryProvider<*>?
+        get() = (viewModel as? MedialibraryViewModel)?.providers?.firstOrNull()
 
     open lateinit var viewModel: T
         protected set
@@ -269,8 +274,8 @@ abstract class MediaBrowserFragment<T : SortableModel> : BaseFragment(), Filtera
                 return true
             }
             R.id.ml_menu_sortby_number -> {
-                sortBy(Medialibrary.SORT_FILESIZE) //TODO
-                return super.onOptionsItemSelected(item)
+                sortBy(Medialibrary.SORT_FILESIZE)
+                return true
             }
             else -> return super.onOptionsItemSelected(item)
         }

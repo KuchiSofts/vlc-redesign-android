@@ -694,4 +694,6 @@
     <string name="rd_file_gone">%1$s എന്ന ഫയൽ ഇല്ലാതാക്കുകയോ നീക്കുകയോ ചെയ്തു.</string>
     <string name="rd_include_subfolders">ഉപഫോൾഡറുകൾ ഉൾപ്പെടുത്തുക</string>
     <string name="rd_modified">പരിഷ്കരിച്ചത്</string>
+    <string name="rd_sort_largest">ഏറ്റവും വലുത് ആദ്യം</string>
+    <string name="rd_sort_smallest">ഏറ്റവും ചെറുത് ആദ്യം</string>
 </resources>

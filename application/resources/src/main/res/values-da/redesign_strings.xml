@@ -694,4 +694,6 @@
     <string name="rd_file_gone">Filen %1$s er slettet eller flyttet.</string>
     <string name="rd_include_subfolders">Medtag undermapper</string>
     <string name="rd_modified">Ændret</string>
+    <string name="rd_sort_largest">Største først</string>
+    <string name="rd_sort_smallest">Mindste først</string>
 </resources>

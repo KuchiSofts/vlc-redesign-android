@@ -701,4 +701,6 @@
     <string name="rd_file_gone">Scriosadh nó bogadh an comhad %1$s.</string>
     <string name="rd_include_subfolders">Cuir fofhillteáin san áireamh</string>
     <string name="rd_modified">Athraithe</string>
+    <string name="rd_sort_largest">Is mó ar dtús</string>
+    <string name="rd_sort_smallest">Is lú ar dtús</string>
 </resources>

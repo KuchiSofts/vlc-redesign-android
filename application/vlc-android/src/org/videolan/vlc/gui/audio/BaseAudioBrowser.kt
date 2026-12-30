@@ -165,6 +165,8 @@ abstract class BaseAudioBrowser<T : MedialibraryViewModel> : MediaBrowserFragmen
             if (::viewPager.isInitialized) viewPager.currentItem = value
         }
 
+    override val shownProvider get() = viewModel.providers.getOrNull(currentTab)
+
     private lateinit var layoutOnPageChangeListener: TabLayout.TabLayoutOnPageChangeListener
 
     internal val scrollListener: RecyclerView.OnScrollListener = object : RecyclerView.OnScrollListener() {

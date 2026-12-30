@@ -434,7 +434,9 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
                 viewModel.sort = sort.first
                 viewModel.provider.desc = sort.second
                 viewModel.provider.sort = sort.first
-                refresh()
+                adapter.changeSort(sort.first, !sort.second)
+                // (a media server's own order cannot be made again from the list shown)
+                if (viewModel.url?.startsWith("upnp:") == true) refresh() else viewModel.reSort()
                 viewModel.saveSort()
             }
 
@@ -456,7 +458,6 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
 
     override fun sortBy(sort: Int) {
         super.sortBy(sort)
-        adapter.sort = sort
         adapter.changeSort(sort, !viewModel.desc)
         UiTools.updateSortTitles(this)
     }
@@ -767,16 +768,19 @@ abstract class BaseBrowserFragment : MediaBrowserFragment<BrowserModel>(), IRefr
 
             R.id.ml_menu_display_options -> {
                 //filter all sorts and keep only applicable ones
-                val sorts = arrayListOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_FILENAME)
+                val sorts = arrayListOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_FILENAME, Medialibrary.SORT_LASTMODIFICATIONDATE, Medialibrary.SORT_FILESIZE)
+                        .filter { viewModel.canSortBy(it) }
                 val settings = Settings.getInstance(requireActivity())
+                // (an order kept from a folder of the device which this one cannot give: its files are by name)
+                val ownSort = viewModel.provider.sort in sorts
 
                 //Open the display settings Bottom sheet
                 DisplaySettingsDialog.newInstance(
                     displayInCards = inCards,
                     onlyFavs = null,
                     sorts = sorts,
-                    currentSort = viewModel.provider.sort.takeIf { it != 0 } ?: Medialibrary.SORT_FILENAME,
-                    currentSortDesc = viewModel.provider.desc,
+                    currentSort = if (ownSort) viewModel.provider.sort else if (Settings.showTvUi && viewModel.provider.sort == Medialibrary.SORT_DEFAULT) Medialibrary.SORT_ALPHA else Medialibrary.SORT_FILENAME,
+                    currentSortDesc = viewModel.provider.desc && (ownSort || viewModel.provider.sort == Medialibrary.SORT_DEFAULT),
                     showOnlyMultimediaFiles = settings.getBoolean(BROWSER_SHOW_ONLY_MULTIMEDIA, false),
                     showHiddenFiles = settings.getBoolean(BROWSER_SHOW_HIDDEN_FILES, true),
                     defaultPlaybackActions = DefaultPlaybackActionMediaType.FILE.getDefaultPlaybackActions(settings),

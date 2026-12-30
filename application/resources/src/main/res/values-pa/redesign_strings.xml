@@ -692,4 +692,6 @@
     <string name="rd_file_gone">ਫ਼ਾਈਲ %1$s ਮਿਟਾ ਦਿੱਤੀ ਗਈ ਹੈ ਜਾਂ ਹਿਲਾਈ ਗਈ ਹੈ।</string>
     <string name="rd_include_subfolders">ਸਬ-ਫੋਲਡਰ ਸ਼ਾਮਲ ਕਰੋ</string>
     <string name="rd_modified">ਸੋਧਿਆ</string>
+    <string name="rd_sort_largest">ਵੱਡੇ ਪਹਿਲਾਂ</string>
+    <string name="rd_sort_smallest">ਛੋਟੇ ਪਹਿਲਾਂ</string>
 </resources>

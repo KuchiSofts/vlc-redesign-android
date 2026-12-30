@@ -687,4 +687,6 @@
     <string name="rd_tv_err_sign_in">سەرەتا بچۆ ژوورەوە</string>
     <string name="rd_tv_err_unreadable">پەڕگەکە ناخوێندرێتەوە</string>
     <string name="rd_tv_err_wrong">وەڵامی ڕاژەکار نەخوێندرایەوە</string>
+    <string name="rd_sort_largest">گەورەترین یەکەم</string>
+    <string name="rd_sort_smallest">بچووکترین یەکەم</string>
 </resources>

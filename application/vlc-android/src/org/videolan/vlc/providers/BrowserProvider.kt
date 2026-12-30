@@ -75,6 +75,7 @@ import org.videolan.vlc.util.descComp
 import org.videolan.vlc.util.determineMaxNbOfDigits
 import org.videolan.vlc.util.fileReplacementMarker
 import org.videolan.vlc.util.folderReplacementMarker
+import org.videolan.vlc.util.getFileValueComp
 import org.videolan.vlc.util.getFilenameAscComp
 import org.videolan.vlc.util.getFilenameDescComp
 import org.videolan.vlc.util.getTvAscComp
@@ -109,7 +110,12 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
         (sort == Medialibrary.SORT_FILENAME || sort == Medialibrary.SORT_DEFAULT) && desc -> true
         else -> true
     }
+    /** A folder of the device: its files' sizes and dates are at hand */
+    open val isLocalFolder get() = url?.toUri()?.scheme == "file"
+
     fun getComparator(nbOfDigits: Int): Comparator<MediaLibraryItem>? = when {
+            isLocalFolder && sort == Medialibrary.SORT_FILESIZE -> getFileValueComp(desc, nbOfDigits) { java.io.File(it).length() }
+            isLocalFolder && sort == Medialibrary.SORT_LASTMODIFICATIONDATE -> getFileValueComp(desc, nbOfDigits, true) { java.io.File(it).lastModified() }
             Settings.showTvUi && sort in arrayOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_DEFAULT) && desc -> getTvDescComp(Settings.tvFoldersFirst)
             Settings.showTvUi && sort in arrayOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_DEFAULT) && !desc -> getTvAscComp(Settings.tvFoldersFirst)
             url != null && url.toUri().scheme == "upnp" -> null
@@ -202,7 +208,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
             discoveryJob = launch(coroutineContextProvider.Main) { filesFlow(url).collect { findMedia(it)?.let { item -> addMedia(item) } } }
         } else {
             val files = filesFlow(url).mapNotNull { findMedia(it) }.toList().toMutableList()
-            sort(files)
+            sortLoaded(files)
             dataset.value = files
             computeHeaders(files)
             parseSubDirectories(files)
@@ -218,6 +224,14 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
      */
     fun sort(files: MutableList<MediaLibraryItem>) {
         getComparator(if (isComparatorAboutFilename())  files.determineMaxNbOfDigits() else 0)?.let { files.apply { this.sortWith(it) } } ?: if (desc) files.apply { reverse() } else { }
+    }
+
+    /** Sorts what was just read, once more when another order was chosen meanwhile */
+    private suspend fun sortLoaded(files: MutableList<MediaLibraryItem>) {
+        do {
+            val order = sort to desc
+            withContext(coroutineContextProvider.IO) { sort(files) }
+        } while (order != sort to desc)
     }
 
     suspend fun browseUrl(url: String): List<MediaLibraryItem> {
@@ -244,7 +258,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
 
     protected open suspend fun refreshImpl() {
         val files = filesFlow().mapNotNull { findMedia(it) }.toList() as MutableList<MediaLibraryItem>
-        sort(files)
+        sortLoaded(files)
         dataset.value = files
         computeHeaders(files)
         parseSubDirectories(files)
@@ -287,7 +301,9 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
 
     open fun computeHeaders(value: List<MediaLibraryItem>) {
         privateHeaders.clear()
-        for ((position, item) in value.withIndex()) {
+        // (the letters of names say nothing in a list by size or by date)
+        val bySizeOrDate = isLocalFolder && (sort == Medialibrary.SORT_FILESIZE || sort == Medialibrary.SORT_LASTMODIFICATIONDATE)
+        if (!bySizeOrDate) for ((position, item) in value.withIndex()) {
             val previous = when {
                 position > 0 -> value[position - 1]
                 else -> null
@@ -325,7 +341,7 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
                                     parseMediaSize(mw)?.let {
                                         withContext(coroutineContextProvider.Main) {
                                             item.description = if (it == 0L) "" else Formatter.formatFileSize(context, it)
-                                            descriptionUpdate.value = Pair(currentParsedPosition, item.description)
+                                            postDescription(item, item.description)
                                         }
                                     }
 
@@ -351,10 +367,9 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
                     }
                     // all subitems are in
                     getDescription(directories.size, files.size).takeIf { it.isNotEmpty() }?.let {
-                        val position = currentParsedPosition
                         withContext(coroutineContextProvider.Main) {
                             item.description = it
-                            descriptionUpdate.value = Pair(position, it)
+                            postDescription(item, it)
                         }
                         directories.addAll(files)
                         @Suppress("UNCHECKED_CAST")
@@ -367,6 +382,12 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
             }
         }
         parsingJob = null
+    }
+
+    /** To the row the item is in now: the list may have been sorted since it was read */
+    private fun postDescription(item: MediaLibraryItem, description: String) {
+        val position = dataset.value.indexOfFirst { it === item }
+        if (position != -1) descriptionUpdate.value = Pair(position, description)
     }
 
     private fun parseMediaSize(mw:MediaWrapper):Long? {

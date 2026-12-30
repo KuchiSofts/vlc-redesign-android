@@ -34,27 +34,35 @@ import org.videolan.vlc.viewmodels.SortableModel
 class AlbumsProvider(val parent : MediaLibraryItem?, context: Context, model: SortableModel) : MedialibraryProvider<Album>(context, model) {
 
     override val sortKey = "${super.sortKey}_${parent?.javaClass?.simpleName}"
-    override fun canSortByDuration() = true
+    // the library sorts an artist's albums by name and release date only
+    override fun canSortByDuration() = parent !is Artist
     override fun canSortByReleaseDate() = true
-    override fun canSortByArtist() = true
-    override fun canSortByInsertionDate()= true
+    override fun canSortByArtist() = parent !is Artist
+    override fun canSortByInsertionDate() = parent !is Artist
     override val isAudioPermDependant = true
 
     init {
         sort = Settings.getInstance(context).getInt(sortKey, if (parent is Artist) Medialibrary.SORT_RELEASEDATE else Medialibrary.SORT_DEFAULT)
-        desc = Settings.getInstance(context).getBoolean("${sortKey}_desc", false)
+        desc = Settings.getInstance(context).getBoolean("${sortKey}_desc", parent is Artist)
+        if (!canSortBy(sort)) {
+            sort = Medialibrary.SORT_RELEASEDATE
+            desc = true
+        }
         onlyFavorites = Settings.getInstance(context).getBoolean("${sortKey}_only_favs", false)
     }
 
+    // the library lists an artist's albums the newest first when it isn't asked for "desc" (its search does not)
+    private val artistDesc get() = if (sort == Medialibrary.SORT_RELEASEDATE) !desc else desc
+
     override fun getAll() : Array<Album> = when (parent) {
-        is Artist -> parent.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
+        is Artist -> parent.getAlbums(sort, artistDesc, Settings.includeMissing, onlyFavorites)
         is Genre -> parent.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
         else -> medialibrary.getAlbums(sort, desc, Settings.includeMissing, onlyFavorites)
     }
 
     override fun getPage(loadSize: Int, startposition: Int) : Array<Album> {
         val list = if (model.filterQuery == null) when(parent) {
-            is Artist -> parent.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
+            is Artist -> parent.getPagedAlbums(sort, artistDesc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
             is Genre -> parent.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
             else -> medialibrary.getPagedAlbums(sort, desc, Settings.includeMissing, onlyFavorites, loadSize, startposition)
         } else when(parent) {

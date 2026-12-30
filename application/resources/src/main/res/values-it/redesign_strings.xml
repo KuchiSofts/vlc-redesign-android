@@ -713,4 +713,6 @@
     <string name="rd_file_gone">Il file %1$s è stato eliminato o spostato.</string>
     <string name="rd_include_subfolders">Includi le sottocartelle</string>
     <string name="rd_modified">Modificata</string>
+    <string name="rd_sort_largest">Prima i più grandi</string>
+    <string name="rd_sort_smallest">Prima i più piccoli</string>
 </resources>

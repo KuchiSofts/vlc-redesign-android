@@ -30,6 +30,7 @@ import org.videolan.resources.PREF_FIRST_RUN
 import org.videolan.resources.util.startMedialibrary
 import org.videolan.tools.KEY_APP_THEME
 import org.videolan.tools.KEY_FRAGMENT_ID
+import org.videolan.tools.KEY_MEDIALIBRARY_FIRST_SCAN
 import org.videolan.tools.KEY_MEDIALIBRARY_SCAN
 import org.videolan.tools.ML_SCAN_OFF
 import org.videolan.tools.ML_SCAN_ON
@@ -141,6 +142,7 @@ class OnboardingActivity : AppCompatActivity(), OnboardingFragmentListener {
             val keepLibrary = viewModel.rerun && !viewModel.folderChosen
             if (!keepLibrary) {
                 putInt(KEY_MEDIALIBRARY_SCAN, if (viewModel.scanStorages) ML_SCAN_ON else ML_SCAN_OFF)
+                if (!viewModel.scanStorages) putBoolean(KEY_MEDIALIBRARY_FIRST_SCAN, false)
                 putString(KEY_FRAGMENT_ID, if (viewModel.scanStorages) "home" else "network")
             }
             putString(KEY_APP_THEME, viewModel.theme.toString())

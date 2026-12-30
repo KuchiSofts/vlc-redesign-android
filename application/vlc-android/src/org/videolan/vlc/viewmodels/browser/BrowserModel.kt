@@ -28,6 +28,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.videolan.medialibrary.Tools
@@ -82,18 +83,30 @@ open class BrowserModel(
 
     fun browseRoot() = provider.browseRoot()
 
+    // (one at a time: a slow one before must not come last)
+    private var sortJob: Job? = null
+
     /**
      * Sorts again. Useful on resume
      *
      */
     fun reSort() {
-        viewModelScope.launch {
-            dataset.value = withContext(coroutineContextProvider.Default) {
-                val list = dataset.value.toMutableList()
-                provider.sort(list)
-                provider.computeHeaders(list)
-                list
-            }
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
+            sortShown()
+        }
+    }
+
+    /** The list shown in the order chosen; from the start again when it was read anew meanwhile */
+    private suspend fun sortShown() {
+        while (true) {
+            val shown = dataset.value
+            val list = shown.toMutableList()
+            withContext(coroutineContextProvider.Default) { provider.sort(list) }
+            if (dataset.value !== shown || shown.size != list.size) continue
+            dataset.value = list
+            provider.computeHeaders(list)
+            return
         }
     }
 
@@ -110,17 +123,13 @@ open class BrowserModel(
 
     @MainThread
     override fun sort(sort: Int) {
-        viewModelScope.launch {
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
             this@BrowserModel.sort = sort
             desc = if (sort == Medialibrary.SORT_DEFAULT) false else !desc
             provider.sort = sort
             provider.desc = desc
-            dataset.value = withContext(coroutineContextProvider.Default) {
-                val list = dataset.value.toMutableList()
-                provider.sort(list)
-                provider.computeHeaders(list)
-                list
-            }
+            sortShown()
             settings.putSingle(sortKey, sort)
             settings.putSingle("${sortKey}_desc", desc)
         }
@@ -157,6 +166,9 @@ open class BrowserModel(
     }
 
     override fun canSortByFileNameName(): Boolean = true
+    // (a server's list gives no size and no date)
+    override fun canSortByFileSize() = type == TYPE_FILE && provider.isLocalFolder
+    override fun canSortByLastModified() = canSortByFileSize()
 
     suspend fun toggleBanState(path: String) = withContext(Dispatchers.IO) {
         val bannedFolders = Medialibrary.getInstance().bannedFolders()
