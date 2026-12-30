@@ -263,9 +263,130 @@ class DlnaTest {
         }
     }
 
+    // ---- a stream
+
+    /** a channel: endless, and only its newest reader gets it */
+    private class Channel : DlnaFileServer.Source {
+        val opened = java.util.concurrent.atomic.AtomicInteger()
+        @Volatile var closed = false
+        override val size = -1L
+        override fun open(from: Long): java.io.InputStream {
+            val n = opened.incrementAndGet()
+            return object : java.io.InputStream() {
+                override fun read() = n
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (closed) return -1
+                    Thread.sleep(2)
+                    b.fill(n.toByte(), off, off + minOf(len, 500))
+                    return minOf(len, 500)
+                }
+            }
+        }
+        override fun close() { closed = true }
+    }
+
+    @Test
+    fun aStreamHasNoPlacesAndOneReader() {
+        val channel = Channel()
+        DlnaFileServer(channel, "video/mpeg", "", InetAddress.getLoopbackAddress()) { it.isLoopbackAddress }.use { s ->
+            val at = "http://127.0.0.1:${s.port}${s.path}"
+            get(at, "HEAD").let {
+                assertEquals(200, it.responseCode)
+                assertNull(it.getHeaderField("Content-Length"))
+                assertNull(it.getHeaderField("Accept-Ranges"))
+                assertEquals(Dlna.FEATURES_STREAM, it.getHeaderField("contentFeatures.dlna.org"))
+            }
+            assertEquals("asking about it does not start it", 0, channel.opened.get())
+            val first = get(at, range = "bytes=0-").also { assertEquals(200, it.responseCode) }.inputStream
+            assertEquals(1, first.read())
+            // the TV asks again: the connection before ends, the stream begins again
+            val second = get(at).inputStream
+            assertEquals(2, second.read())
+            var over = false
+            try { while (first.read() >= 0) Unit; over = true } catch (e: IOException) { over = true }
+            assertTrue(over)
+        }
+        assertTrue(channel.closed)
+    }
+
+    @Test
+    fun aStreamIsAnnouncedWithoutASize() {
+        val didl = Dlna.metadata("http://192.0.2.1/x", "News", "video/mpeg", -1L, 0L)
+        assertFalse(didl, didl.contains("size="))
+        assertFalse(didl, didl.contains("duration="))
+        assertTrue(didl, didl.contains("http-get:*:video/mpeg:DLNA.ORG_OP=00"))
+    }
+
+    @Test
+    fun aChannelIsStoppedByAPauseAndBegunAgain() {
+        // (a TV that never says where it is in it)
+        val tv = Tv(still = true); val heard = Heard(); val s = session(tv, heard)
+        s.open(DlnaPlayback.Media("News", "", null, 0L, true) { Channel() }, 0L, false)
+        heard.wait("playing")
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (heard.all.toList().none { it.startsWith("time ") && it.substring(5).toLong() >= 300L }) { assertTrue("the time stands still", System.nanoTime() < until); Thread.sleep(5) }
+        val first = tv.address
+        s.seek(42_000L)
+        s.pause()
+        heard.wait("paused")
+        assertEquals("STOPPED", tv.state)
+        assertFalse("Pause" in tv.asked)
+        Thread.sleep(300)
+        assertFalse("a pause is not its end", "ended" in heard.all)
+        heard.all.clear()
+        s.play()
+        heard.wait("playing")
+        assertTrue(first != tv.address)
+        s.close()
+    }
+
+    @Test
+    fun anotherPlaceInAStreamIsAnotherStartOfIt() {
+        val tv = Tv(length = "0:00:00"); val heard = Heard(); val s = session(tv, heard)
+        val from = Collections.synchronizedList(ArrayList<Long>())
+        val film = DlnaPlayback.Media("Film", "", null, 0L, true) { from.add(it); Channel() }
+        s.open(film, 5_000L, false)
+        heard.wait("time 6000")
+        film.length = 90_000L
+        heard.wait("length 90000")
+        s.seek(60_000L)
+        heard.wait("time 61000")
+        assertEquals(listOf(5_000L, 60_000L), from.toList())
+        assertTrue(tv.asked.toList().none { it.startsWith("Seek") })
+        // (a film is paused by the TV itself, and stays paused at another place)
+        s.pause()
+        heard.wait("paused")
+        assertTrue("Pause" in tv.asked)
+        Thread.sleep(60)
+        val plays = tv.asked.toList().count { it == "Play" }
+        // (a dragged bar asks more than once, and the TV has said STOPPED in between)
+        s.seek(40_000L)
+        Thread.sleep(200)
+        s.seek(30_000L)
+        Thread.sleep(200)
+        assertEquals(plays, tv.asked.toList().count { it == "Play" })
+        s.play()
+        heard.wait("time 31000")
+        s.close()
+    }
+
+    @Test
+    fun aStreamPlayedPastItsLengthIsAChannel() {
+        val tv = Tv(length = "0:00:00"); val heard = Heard(); val s = session(tv, heard)
+        val live = DlnaPlayback.Media("Live", "", null, 20_000L, true) { Channel() }
+        s.open(live, 30_000L, false)
+        heard.wait("length 0")
+        assertTrue(live.endless)
+        assertEquals(0L, live.length)
+        s.pause()
+        heard.wait("paused")
+        assertTrue("Pause" !in tv.asked.toList())
+        s.close()
+    }
+
     // ---- the session, with a made-up TV
 
-    private class Tv(val length: String = "0:01:00") {
+    private class Tv(val length: String = "0:01:00", val still: Boolean = false) {
         @Volatile var state = "STOPPED"
         @Volatile var at = 0
         @Volatile var refuse = emptySet<String>()
@@ -273,6 +394,7 @@ class DlnaTest {
         @Volatile var broken = false
         @Volatile var address = ""
         @Volatile var busyPlays = 0
+        var loseSeeks = 0
         val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
 
         fun call(service: DlnaService, action: String, args: Array<out Pair<String, String>>): Map<String, String> {
@@ -286,9 +408,9 @@ class DlnaTest {
                 "Play" -> if (busyPlays > 0) { busyPlays--; throw DlnaRefusal(705, action) } else emptyMap<String, String>().also { state = "PLAYING" }
                 "Pause" -> emptyMap<String, String>().also { state = "PAUSED_PLAYBACK" }
                 "Stop" -> emptyMap<String, String>().also { state = "STOPPED" }
-                "Seek" -> emptyMap<String, String>().also { at = (Dlna.ms(a["Target"]) / 1000).toInt() }
+                "Seek" -> emptyMap<String, String>().also { if (loseSeeks > 0) loseSeeks-- else at = (Dlna.ms(a["Target"]) / 1000).toInt() }
                 "GetTransportInfo" -> mapOf("CurrentTransportState" to state)
-                "GetPositionInfo" -> { if (state == "PLAYING") at++; mapOf("TrackDuration" to length, "RelTime" to Dlna.time(at * 1000L)) }
+                "GetPositionInfo" -> { if (state == "PLAYING" && !still) at++; mapOf("TrackDuration" to length, "RelTime" to Dlna.time(at * 1000L)) }
                 else -> emptyMap()
             }
         }
@@ -349,6 +471,19 @@ class DlnaTest {
         // Play first: a TV refuses to seek before it plays
         assertTrue(tv.asked.indexOf("Play") < tv.asked.indexOf("Seek 0:00:30"))
         s.close()
+    }
+
+    @Test
+    fun aPlaceTheTvLosesIsAskedForOnceMore() {
+        for (lost in listOf(1, 9)) {
+            val tv = Tv(still = true).apply { loseSeeks = lost }; val heard = Heard(); val s = session(tv, heard)
+            s.open(media, 30_000L, false)
+            heard.wait("time 30000")
+            Thread.sleep(500)
+            assertEquals(2, tv.asked.toList().count { it == "Seek 0:00:30" })
+            assertEquals(if (lost == 1) "time 30000" else "time 0", heard.all.toList().last { it.startsWith("time ") })
+            s.close()
+        }
     }
 
     @Test

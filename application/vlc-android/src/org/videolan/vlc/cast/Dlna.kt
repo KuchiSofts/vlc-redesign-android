@@ -260,7 +260,13 @@ object Dlna {
     /** byte ranges, not converted, streaming with a connection that may stall (DLNA 1.5) */
     const val FEATURES = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
-    /** what the device is told about the media */
+    /** the same for a stream: no ranges */
+    const val FEATURES_STREAM = "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+
+    /** what a stream made here is announced as: the desktop's names for MPEG-TS, the common one first */
+    val STREAM_KINDS = listOf("video/mpeg", "video/vnd.dlna.mpeg-tts", "video/mp2t")
+
+    /** what the device is told about the media ([size] below 0: a stream) */
     fun metadata(address: String, title: String, kind: String, size: Long, length: Long): String {
         val type = when {
             kind.startsWith("audio/") || kind == "application/ogg" -> "object.item.audioItem.musicTrack"
@@ -270,6 +276,6 @@ object Dlna {
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
                 "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
                 "<dc:title>${escape(title)}</dc:title><upnp:class>$type</upnp:class>" +
-                "<res protocolInfo=\"http-get:*:$kind:$FEATURES\" size=\"$size\"$duration>${escape(address)}</res></item></DIDL-Lite>"
+                "<res protocolInfo=\"http-get:*:$kind:${if (size < 0L) FEATURES_STREAM else FEATURES}\"${if (size < 0L) "" else " size=\"$size\""}$duration>${escape(address)}</res></item></DIDL-Lite>"
     }
 }

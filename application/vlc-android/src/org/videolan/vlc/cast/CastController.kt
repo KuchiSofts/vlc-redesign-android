@@ -169,7 +169,7 @@ object CastController {
         return true
     }
 
-    /** the media opened is nothing this device can be given (a network address, on a DLNA TV) */
+    /** the media can't be given to the device: it does not open here either, or its address is not known (a DLNA TV) */
     fun notForDevice() {
         if (item != null) fail(CastState.Error.OTHER)
     }

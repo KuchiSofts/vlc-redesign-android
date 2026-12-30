@@ -40,8 +40,16 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         fun lost()
     }
 
-    /** [name]: the file's name (its extension says its kind); [type]: its kind when the system knows it */
-    class Media(val title: String, val name: String, val type: String?, val length: Long, val source: () -> DlnaFileServer.Source)
+    /**
+     * [name]: the file's name (its extension says its kind); [type]: its kind when the system knows it.
+     * [stream]: a network address, given on from here ([DlnaRelay]); the device cannot seek in it, so another place is
+     * another start of it. [source]: its bytes, from a time (streams only) on
+     */
+    class Media(val title: String, val name: String, val type: String?, @Volatile var length: Long, val stream: Boolean = false,
+                val source: (from: Long) -> DlnaFileServer.Source) {
+        /** played past its length: that was the last few pieces of a channel (HLS), and it has none */
+        @Volatile var endless = false
+    }
 
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "DlnaPlayback").apply { isDaemon = true } }
 
@@ -59,6 +67,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     /** the last place asked for, while the device may still say the old one */
     private var target = -1L
     private var settling = 0
+    /** the place was asked for a second time */
+    private var insisted = false
     /** Play was refused as the device was still busy with the address: asked again */
     private var playAgain = false
     /** opened paused: it waits for Play */
@@ -68,33 +78,71 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private var refused = 0
     private var counted = 0L
     private var countedAt = 0L
+    /** the stream played (null: a file), and the time of the media it was begun at */
+    private var streamed: Media? = null
+    private var base = 0L
+    /** how many answers in a row were past the stream's length */
+    private var past = 0
+
+    // (the caller's own)
+    /** the media open, and whether it is a channel stopped by a pause: Play begins it again, at what is on by then */
+    private var media: Media? = null
+    private var held = false
+    private var begun = 0L
+    /** paused, as asked here or on the device's own remote: another place in a stream is opened paused then */
+    @Volatile private var halted = false
 
     /** plays [media] from [from], or gets it ready there when [paused] */
     fun open(media: Media, from: Long, paused: Boolean) {
         val id = ++current
+        this.media = media
+        held = false
+        begun = from
+        halted = paused
         run {
             end()
             start(id, media, from, paused)
         }
     }
 
-    fun play() = command {
-        waiting = false
-        playAgain = !ask("Play", "Speed" to "1")
+    fun play() {
+        media?.takeIf { held }?.let { return open(it, begun, false) }
+        halted = false
+        command {
+            waiting = false
+            playAgain = !ask("Play", "Speed" to "1")
+        }
     }
 
-    fun pause() = command {
-        // (refused: it stays as it is, and the next answer says so)
-        playAgain = false
-        ask("Pause")
+    fun pause() {
+        halted = true
+        val channel = media?.let { it.stream && it.length <= 0L } == true
+        if (!channel) return command {
+            // (refused: it stays as it is, and the next answer says so)
+            playAgain = false
+            if (!ask("Pause")) halted = false
+        }
+        // (a TV holds a few seconds of a channel at most, and some stop when they run out)
+        if (held) return
+        held = true
+        val id = ++current
+        run {
+            end()
+            tell(id) { paused() }
+        }
     }
 
-    fun seek(ms: Long) = command {
-        if (played) goTo(ms) else startAt = ms
+    fun seek(ms: Long) {
+        val m = media
+        if (m?.stream == true) {
+            if (m.length > 0L) open(m, ms, halted)
+        } else command { if (played) goTo(ms) else startAt = ms }
     }
 
     /** the media ends here; the device stays the one to play on */
     fun stop() {
+        media = null
+        held = false
         current++
         run { end() }
     }
@@ -137,6 +185,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         val was = polling ?: return
         was.cancel(false)
         polling = null
+        // (a provider may allow one connection: it is free before anything else opens the channel)
+        if (streamed != null) server?.close()
         try {
             ask("Stop")
         } catch (_: Exception) {
@@ -152,7 +202,10 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         played = false
         state = ""
         length = 0L
-        startAt = if (from >= 1000L) from else -1L
+        streamed = media.takeIf { it.stream }
+        base = if (media.stream) from else 0L
+        past = 0
+        startAt = if (from >= 1000L && !media.stream) from else -1L
         target = -1L
         settling = 0
         waiting = paused
@@ -165,7 +218,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         // (the poll is set first: end() then stops whatever this has begun)
         polling = worker.scheduleWithFixedDelay({ poll(id) }, period, period, TimeUnit.MILLISECONDS)
         // (a file that can't be read is the media's fault, not the device's)
-        val source = try { media.source() } catch (e: Exception) { return finish(id) { ended() } }
+        val source = try { media.source(from) } catch (e: Exception) { return finish(id) { ended() } }
         try {
             val host = InetAddress.getByName(device.host)
             val here = if (advertised == null) localAddress(host) else InetAddress.getLoopbackAddress()
@@ -191,7 +244,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
 
     private var sink: String? = null
     private fun kind(media: Media): String {
-        val kinds = Dlna.kinds(media.name)
+        val kinds = (if (media.stream) Dlna.STREAM_KINDS else Dlna.kinds(media.name))
                 .ifEmpty { listOfNotNull(media.type?.takeIf { it.matches(Regex("(video|audio)/[a-z0-9.+-]{1,60}")) }) }
                 .ifEmpty { listOf("video/mpeg") }
         if (sink == null) sink = try {
@@ -217,6 +270,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         target = ms
         counted = ms
         settling = 5
+        insisted = false
         tell(current) { time(ms) }
     }
 
@@ -243,7 +297,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                             startAt = -1L
                         }
                     }
-                    if (state != now) tell(id) { playing() }
+                    if (state != now) tell(id) { halted = false; playing() }
                     val clock = System.nanoTime()
                     if (countedAt != 0L) counted += (clock - countedAt) / 1_000_000L
                     countedAt = clock
@@ -251,7 +305,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                 }
                 "PAUSED_PLAYBACK" -> {
                     playAgain = false
-                    if (state != now && played) tell(id) { paused() }
+                    if (state != now && played) tell(id) { halted = true; paused() }
                     if (played) where(id, place)
                 }
                 "STOPPED", "NO_MEDIA_PRESENT" -> if (!waiting && ++stopped >= when {
@@ -275,7 +329,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     }
 
     private fun length(id: Int, place: Map<String, String>) {
-        val l = Dlna.ms(place["TrackDuration"])
+        // (what a TV says of a stream is a guess: libvlc, which reads it, knows)
+        val l = streamed?.length ?: Dlna.ms(place["TrackDuration"])
         if (l > 0L && l != length) {
             length = l
             tell(id) { length(l) }
@@ -285,10 +340,26 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private fun where(id: Int, place: Map<String, String>) {
         length(id, place)
         // (a TV that never says where it is: counted here. One that says 0:00 all along does not play)
-        val t = Dlna.ms(place["RelTime"]).let { if (it >= 0L) it else counted }
+        val said = Dlna.ms(place["RelTime"])
+        val t = said.let { if (it > 0L || it == 0L && streamed == null) it else counted } + base
+        // (three times in a row: a TV may still say the time of the place before)
+        past = if (said > 0L && streamed?.let { it.length in 1L until t - 5_000L } == true) past + 1 else 0
+        if (past >= 3) streamed?.let {
+            it.endless = true
+            it.length = 0L
+            length = 0L
+            tell(id) { length(0L) }
+        }
         if (settling > 0) {
             settling--
-            if (target >= 0L && abs(t - target) > 10_000L) return
+            if (target >= 0L && abs(t - target) > 10_000L) {
+                // (a TV that has just begun may say yes to the place and stay where it is: asked once more)
+                if (settling == 0 && !insisted) {
+                    goTo(target)
+                    insisted = true
+                }
+                return
+            }
         }
         target = -1L
         tell(id) { time(t) }
