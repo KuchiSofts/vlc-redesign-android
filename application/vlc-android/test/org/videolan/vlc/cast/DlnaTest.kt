@@ -310,6 +310,23 @@ class DlnaTest {
     }
 
     @Test
+    fun aStreamThatEndsStaysOpenForWhatTheTvStillShows() {
+        val film = object : DlnaFileServer.Source {
+            override val size = -1L
+            override fun open(from: Long) = ByteArrayInputStream(ByteArray(3) { 7 })
+        }
+        DlnaFileServer(film, "video/mpeg", "", InetAddress.getLoopbackAddress()) { it.isLoopbackAddress }.use { s ->
+            s.endWait = 400
+            val input = get("http://127.0.0.1:${s.port}${s.path}").inputStream
+            val t = System.nanoTime()
+            repeat(3) { assertEquals(7, input.read()) }
+            assertTrue("the bytes come at once", System.nanoTime() - t < 300_000_000L)
+            assertEquals(-1, input.read())
+            assertTrue("and the end later", System.nanoTime() - t > 350_000_000L)
+        }
+    }
+
+    @Test
     fun aStreamIsAnnouncedWithoutASize() {
         val didl = Dlna.metadata("http://192.0.2.1/x", "News", "video/mpeg", -1L, 0L)
         assertFalse(didl, didl.contains("size="))
