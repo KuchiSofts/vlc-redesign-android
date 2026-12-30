@@ -428,7 +428,7 @@ class DisplaySettingsDialog : VLCBottomSheetDialogFragment() {
                     Medialibrary.SORT_DURATION -> setupSortViews(binding, isCurrentSort, R.string.sortby_length, R.string.sortby_length_asc, R.string.sortby_length_desc, R.drawable.ic_sort_length)
                     Medialibrary.SORT_INSERTIONDATE -> setupSortViews(binding, isCurrentSort, R.string.sortby_date_insertion, R.string.sort_date_asc, R.string.sort_date_desc, R.drawable.ic_medialibrary_date)
                     Medialibrary.SORT_LASTMODIFICATIONDATE -> setupSortViews(binding, isCurrentSort, R.string.rd_modified, R.string.sort_date_asc, R.string.sort_date_desc, R.drawable.ic_medialibrary_scan)
-                    Medialibrary.SORT_FILESIZE -> setupSortViews(binding, isCurrentSort, R.string.file_size, R.string.rd_sort_smallest, R.string.rd_sort_largest, R.drawable.ic_sort_length)
+                    Medialibrary.SORT_FILESIZE -> setupSortViews(binding, isCurrentSort, R.string.file_size, R.string.rd_sort_smallest, R.string.rd_sort_largest, R.drawable.ic_storage)
                     Medialibrary.SORT_ALBUM -> setupSortViews(binding, isCurrentSort, R.string.sortby_album_name, R.string.sort_alpha_asc, R.string.sort_alpha_desc, R.drawable.ic_sort_album)
                     Medialibrary.SORT_RELEASEDATE -> setupSortViews(binding, isCurrentSort, R.string.sortby_date_release, R.string.sort_date_asc, R.string.sort_date_desc, R.drawable.ic_sort_date)
                     Medialibrary.NbMedia -> setupSortViews(binding, isCurrentSort, R.string.sortby_number, R.string.sortby_number_asc, R.string.sortby_number_desc, R.drawable.ic_sort_number)
