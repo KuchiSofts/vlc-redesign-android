@@ -692,4 +692,6 @@
     <string name="rd_file_gone">%1$s கோப்பு நீக்கப்பட்டது அல்லது நகர்த்தப்பட்டது.</string>
     <string name="rd_include_subfolders">துணைக் கோப்புறைகளையும் சேர்</string>
     <string name="rd_modified">மாற்றியது</string>
+    <string name="rd_sort_largest">பெரியவை முதலில்</string>
+    <string name="rd_sort_smallest">சிறியவை முதலில்</string>
 </resources>

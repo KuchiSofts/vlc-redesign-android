@@ -694,4 +694,6 @@
     <string name="rd_file_gone">Tiedosto %1$s on poistettu tai siirretty.</string>
     <string name="rd_include_subfolders">Sisällytä alikansiot</string>
     <string name="rd_modified">Muokattu</string>
+    <string name="rd_sort_largest">Suurimmat ensin</string>
+    <string name="rd_sort_smallest">Pienimmät ensin</string>
 </resources>

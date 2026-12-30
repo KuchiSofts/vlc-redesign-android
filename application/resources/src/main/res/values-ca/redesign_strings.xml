@@ -697,4 +697,6 @@
     <string name="rd_file_gone">El fitxer %1$s s\'ha suprimit o s\'ha mogut.</string>
     <string name="rd_include_subfolders">Inclou les subcarpetes</string>
     <string name="rd_modified">Modificat</string>
+    <string name="rd_sort_largest">Primer els més grans</string>
+    <string name="rd_sort_smallest">Primer els més petits</string>
 </resources>

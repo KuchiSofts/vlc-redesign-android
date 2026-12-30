@@ -75,6 +75,7 @@ import org.videolan.vlc.util.descComp
 import org.videolan.vlc.util.determineMaxNbOfDigits
 import org.videolan.vlc.util.fileReplacementMarker
 import org.videolan.vlc.util.folderReplacementMarker
+import org.videolan.vlc.util.getFileValueComp
 import org.videolan.vlc.util.getFilenameAscComp
 import org.videolan.vlc.util.getFilenameDescComp
 import org.videolan.vlc.util.getTvAscComp
@@ -109,7 +110,12 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
         (sort == Medialibrary.SORT_FILENAME || sort == Medialibrary.SORT_DEFAULT) && desc -> true
         else -> true
     }
+    /** A folder of the device: its files' sizes and dates are at hand */
+    val isLocalFolder = url?.toUri()?.scheme == "file"
+
     fun getComparator(nbOfDigits: Int): Comparator<MediaLibraryItem>? = when {
+            isLocalFolder && sort == Medialibrary.SORT_FILESIZE -> getFileValueComp(desc, nbOfDigits) { java.io.File(it).length() }
+            isLocalFolder && sort == Medialibrary.SORT_LASTMODIFICATIONDATE -> getFileValueComp(desc, nbOfDigits, true) { java.io.File(it).lastModified() }
             Settings.showTvUi && sort in arrayOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_DEFAULT) && desc -> getTvDescComp(Settings.tvFoldersFirst)
             Settings.showTvUi && sort in arrayOf(Medialibrary.SORT_ALPHA, Medialibrary.SORT_DEFAULT) && !desc -> getTvAscComp(Settings.tvFoldersFirst)
             url != null && url.toUri().scheme == "upnp" -> null
@@ -287,7 +293,9 @@ abstract class BrowserProvider(val context: Context, val dataset: LiveDataset<Me
 
     open fun computeHeaders(value: List<MediaLibraryItem>) {
         privateHeaders.clear()
-        for ((position, item) in value.withIndex()) {
+        // (the letters of names say nothing in a list by size or by date)
+        val bySizeOrDate = isLocalFolder && (sort == Medialibrary.SORT_FILESIZE || sort == Medialibrary.SORT_LASTMODIFICATIONDATE)
+        if (!bySizeOrDate) for ((position, item) in value.withIndex()) {
             val previous = when {
                 position > 0 -> value[position - 1]
                 else -> null

@@ -697,4 +697,6 @@
     <string name="rd_file_gone">Fișierul %1$s a fost șters sau mutat.</string>
     <string name="rd_include_subfolders">Include subdosarele</string>
     <string name="rd_modified">Modificat</string>
+    <string name="rd_sort_largest">Cele mai mari întâi</string>
+    <string name="rd_sort_smallest">Cele mai mici întâi</string>
 </resources>

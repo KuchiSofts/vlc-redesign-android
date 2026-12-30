@@ -694,4 +694,6 @@
     <string name="rd_file_gone">Το αρχείο %1$s διαγράφηκε ή μετακινήθηκε.</string>
     <string name="rd_include_subfolders">Συμπερίληψη υποφακέλων</string>
     <string name="rd_modified">Τροποποίηση</string>
+    <string name="rd_sort_largest">Πρώτα τα μεγαλύτερα</string>
+    <string name="rd_sort_smallest">Πρώτα τα μικρότερα</string>
 </resources>

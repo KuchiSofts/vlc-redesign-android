@@ -889,4 +889,6 @@
     <string name="rd_file_gone">%1$s was deleted or moved.</string>
     <string name="rd_include_subfolders">Include subfolders</string>
     <string name="rd_modified">Modified</string>
+    <string name="rd_sort_largest">Largest first</string>
+    <string name="rd_sort_smallest">Smallest first</string>
 </resources>

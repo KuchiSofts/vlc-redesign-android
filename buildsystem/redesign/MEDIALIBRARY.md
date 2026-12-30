@@ -2,7 +2,7 @@
 
 The app takes VideoLAN's media library as a package (`org.videolan.android:medialibrary-all`). When a bug is in the
 media library itself, the package is built here from VideoLAN's tagged source with our patches, and published as
-`<version>-rdN` (for example `0.13.24-rd1`) to a local Maven repository the build reads first (`build.gradle.kts`,
+`<version>-rdN` (for example `0.13.24-rd2`) to a local Maven repository the build reads first (`build.gradle.kts`,
 `RD_MAVEN`, by default `~/source/vlc-redesign-android-maven`). Only the native library `libmla.so` differs from
 VideoLAN's package; its Java classes and `libc++_shared.so` are VideoLAN's.
 
@@ -13,6 +13,8 @@ VideoLAN's package; its Java classes and `libc++_shared.so` are VideoLAN's.
 - `0001`: a song's picture stored as a video track (a still-image codec in a file named as audio, next to an audio
   track) is the song's cover, not a video ([#81](https://github.com/KuchiSofts/vlc-redesign/issues/81)). The desktop
   has the same rule in `modules/misc/medialibrary/cover_track.h`.
+- `0002`: a film with a subtitle file beside it is listed once by size and by modification date, and the albums of a
+  genre can be ordered by the date they were added. The desktop has the same fix in `contrib/src/medialibrary/`.
 
 ## Building it
 
@@ -38,5 +40,5 @@ replaced, with its `.pom` (version `<version>-rdN`), goes to
 ## When VideoLAN updates the media library
 
 Move `MEDIALIBRARY_HASH` and `medialibraryVersion` to theirs, check that the patches still apply, build again and
-publish `-rd1` of the new version. When VideoLAN fixes a bug themselves, its patch is dropped; with no patch left,
+publish `-rdN` of the new version. When VideoLAN fixes a bug themselves, its patch is dropped; with no patch left,
 the app goes back to VideoLAN's package.

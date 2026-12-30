@@ -700,4 +700,6 @@
     <string name="rd_file_gone">Файл %1$s выдалены або перамешчаны.</string>
     <string name="rd_include_subfolders">Уключаючы падпапкі</string>
     <string name="rd_modified">Зменена</string>
+    <string name="rd_sort_largest">Спачатку вялікія</string>
+    <string name="rd_sort_smallest">Спачатку малыя</string>
 </resources>

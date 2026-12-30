@@ -694,4 +694,6 @@
     <string name="rd_file_gone">Fail %1$s on kustutatud või teisaldatud.</string>
     <string name="rd_include_subfolders">Kaasa alamkaustad</string>
     <string name="rd_modified">Muudetud</string>
+    <string name="rd_sort_largest">Suurimad enne</string>
+    <string name="rd_sort_smallest">Väikseimad enne</string>
 </resources>

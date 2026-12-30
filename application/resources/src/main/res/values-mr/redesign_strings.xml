@@ -694,4 +694,6 @@
     <string name="rd_file_gone">%1$s ही फाइल हटवली किंवा हलवली गेली आहे.</string>
     <string name="rd_include_subfolders">उपफोल्डर समाविष्ट करा</string>
     <string name="rd_modified">सुधारित</string>
+    <string name="rd_sort_largest">मोठे आधी</string>
+    <string name="rd_sort_smallest">लहान आधी</string>
 </resources>

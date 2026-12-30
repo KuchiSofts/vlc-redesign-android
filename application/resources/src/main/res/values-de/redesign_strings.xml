@@ -713,4 +713,6 @@
     <string name="rd_file_gone">Die Datei %1$s wurde gelöscht oder verschoben.</string>
     <string name="rd_include_subfolders">Unterordner einbeziehen</string>
     <string name="rd_modified">Geändert</string>
+    <string name="rd_sort_largest">Größte zuerst</string>
+    <string name="rd_sort_smallest">Kleinste zuerst</string>
 </resources>

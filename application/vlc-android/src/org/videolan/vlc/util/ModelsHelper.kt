@@ -353,3 +353,21 @@ fun getFilenameDescComp(nbOfDigits: Int): Comparator<MediaLibraryItem> = Compara
     filename2?.lowercase(Locale.getDefault()).sanitizeStringForAlphaCompare(nbOfDigits)?.compareTo(filename1?.lowercase(Locale.getDefault()).sanitizeStringForAlphaCompare(nbOfDigits)
             ?: "") ?: -1
 }
+
+/**
+ * Files by a number of theirs (size, date of the last change), each read once; the folders first, by name unless
+ * [foldersToo] (a folder has a date, no size), and equal ones by name, A to Z.
+ */
+fun getFileValueComp(desc: Boolean, nbOfDigits: Int, foldersToo: Boolean = false, read: (String) -> Long): Comparator<MediaLibraryItem> {
+    val values = HashMap<String, Long>()
+    val value = { item: MediaLibraryItem -> (item as? MediaWrapper)?.uri?.path?.let { path -> values.getOrPut(path) { read(path) } } ?: 0L }
+    return fileValueOrder(desc, foldersToo, { (it as? MediaWrapper)?.type == MediaWrapper.TYPE_DIR }, value, getFilenameAscComp(nbOfDigits))
+}
+
+/** The order of [getFileValueComp], of anything (tested without a device). */
+internal fun <T> fileValueOrder(desc: Boolean, foldersToo: Boolean, isFolder: (T) -> Boolean, value: (T) -> Long, byName: Comparator<T>) = Comparator<T> { a, b ->
+    val folder = isFolder(a)
+    if (folder != isFolder(b)) return@Comparator if (folder) -1 else 1
+    val order = if (folder && !foldersToo) 0 else value(a).compareTo(value(b))
+    if (order != 0) (if (desc) -order else order) else byName.compare(a, b)
+}

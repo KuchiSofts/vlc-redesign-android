@@ -700,4 +700,6 @@
     <string name="rd_file_gone">Failas %1$s ištrintas arba perkeltas.</string>
     <string name="rd_include_subfolders">Įtraukti poaplankius</string>
     <string name="rd_modified">Pakeista</string>
+    <string name="rd_sort_largest">Pirmiausia didžiausi</string>
+    <string name="rd_sort_smallest">Pirmiausia mažiausi</string>
 </resources>

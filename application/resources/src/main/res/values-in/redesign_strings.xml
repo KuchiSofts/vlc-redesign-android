@@ -691,4 +691,6 @@
     <string name="rd_file_gone">File %1$s telah dihapus atau dipindahkan.</string>
     <string name="rd_include_subfolders">Sertakan subfolder</string>
     <string name="rd_modified">Diubah</string>
+    <string name="rd_sort_largest">Terbesar Dulu</string>
+    <string name="rd_sort_smallest">Terkecil Dulu</string>
 </resources>

@@ -139,7 +139,7 @@
             <item
                     android:id="@+id/ml_menu_sortby_last_modified"
                     android:orderInCategory="2"
-                    android:title="@string/sortby_last_modified_date"
+                    android:title="@string/rd_modified"
                     android:visible="false" />
 
             <item
@@ -150,7 +150,7 @@
             <item
                     android:id="@+id/ml_menu_sortby_number"
                     android:orderInCategory="2"
-                    android:title="@string/sortby_number"
+                    android:title="@string/file_size"
                     android:visible="false" />
 
             <item

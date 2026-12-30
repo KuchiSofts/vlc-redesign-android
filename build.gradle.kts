@@ -34,7 +34,7 @@ extra["remoteAccessVersion"] = remoteAccessVersions.getProperty(if (vlcMajorVers
 extra["libvlcVersion"] = if (vlcMajorVersionVal == 3) "3.7.8" else "4.0.0-eap29"
 // (0.13.24 with our fix of #81, a cover stored as a video track: built from VideoLAN's tagged source. VideoLAN's
 // 0.13.25 is the same library: the same classes and the same libmla.so on arm64, armv7 and x86_64)
-extra["medialibraryVersion"] = if (vlcMajorVersionVal == 3) "0.13.24-rd1" else "0.13.22-vlc4"
+extra["medialibraryVersion"] = if (vlcMajorVersionVal == 3) "0.13.24-rd2" else "0.13.22-vlc4"
 
 extra["targetJVM"] = JavaVersion.VERSION_1_8
 extra["targetJVMKotlin"] = "1.8"

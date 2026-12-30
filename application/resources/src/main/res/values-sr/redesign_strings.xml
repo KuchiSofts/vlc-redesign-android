@@ -696,4 +696,6 @@
     <string name="rd_file_gone">Датотека %1$s је обрисана или премештена.</string>
     <string name="rd_include_subfolders">Укључи потфасцикле</string>
     <string name="rd_modified">Измењено</string>
+    <string name="rd_sort_largest">Прво највеће</string>
+    <string name="rd_sort_smallest">Прво најмање</string>
 </resources>

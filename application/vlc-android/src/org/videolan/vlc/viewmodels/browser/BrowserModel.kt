@@ -157,6 +157,9 @@ open class BrowserModel(
     }
 
     override fun canSortByFileNameName(): Boolean = true
+    // (a server's list gives no size and no date)
+    override fun canSortByFileSize() = type == TYPE_FILE && provider.isLocalFolder
+    override fun canSortByLastModified() = canSortByFileSize()
 
     suspend fun toggleBanState(path: String) = withContext(Dispatchers.IO) {
         val bannedFolders = Medialibrary.getInstance().bannedFolders()

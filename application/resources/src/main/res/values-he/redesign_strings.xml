@@ -699,4 +699,6 @@
     <string name="rd_file_gone">הקובץ %1$s נמחק או הועבר.</string>
     <string name="rd_include_subfolders">כלול תיקיות משנה</string>
     <string name="rd_modified">שינוי אחרון</string>
+    <string name="rd_sort_largest">הגדולים תחילה</string>
+    <string name="rd_sort_smallest">הקטנים תחילה</string>
 </resources>

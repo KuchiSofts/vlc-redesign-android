@@ -718,4 +718,6 @@
     <string name="rd_file_gone">Soubor %1$s byl smazán nebo přesunut.</string>
     <string name="rd_include_subfolders">Včetně podsložek</string>
     <string name="rd_modified">Změněno</string>
+    <string name="rd_sort_largest">Největší první</string>
+    <string name="rd_sort_smallest">Nejmenší první</string>
 </resources>

@@ -692,4 +692,6 @@
     <string name="rd_file_gone">%1$s is uitgevee of geskuif.</string>
     <string name="rd_include_subfolders">Sluit subvouers in</string>
     <string name="rd_modified">Gewysig</string>
+    <string name="rd_sort_largest">Grootste eerste</string>
+    <string name="rd_sort_smallest">Kleinste eerste</string>
 </resources>

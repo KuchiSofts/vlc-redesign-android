@@ -269,8 +269,8 @@ abstract class MediaBrowserFragment<T : SortableModel> : BaseFragment(), Filtera
                 return true
             }
             R.id.ml_menu_sortby_number -> {
-                sortBy(Medialibrary.SORT_FILESIZE) //TODO
-                return super.onOptionsItemSelected(item)
+                sortBy(Medialibrary.SORT_FILESIZE)
+                return true
             }
             else -> return super.onOptionsItemSelected(item)
         }

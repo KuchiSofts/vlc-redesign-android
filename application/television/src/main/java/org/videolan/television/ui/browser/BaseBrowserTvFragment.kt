@@ -330,7 +330,7 @@ abstract class BaseBrowserTvFragment<T> : Fragment(), BrowserFragmentInterface, 
         menu.menu.findItem(R.id.ml_menu_sortby_insertion_date).isVisible = (viewModel as SortableModel).canSortByInsertionDate()
         menu.menu.findItem(R.id.ml_menu_sortby_date).isVisible = (viewModel as SortableModel).canSortByReleaseDate()
         menu.menu.findItem(R.id.ml_menu_sortby_last_modified).isVisible = (viewModel as SortableModel).canSortByLastModified()
-        menu.menu.findItem(R.id.ml_menu_sortby_number).isVisible = false
+        menu.menu.findItem(R.id.ml_menu_sortby_number).isVisible = (viewModel as SortableModel).canSortByFileSize()
         menu.setOnMenuItemClickListener(this)
         menu.show()
     }
@@ -368,7 +368,11 @@ abstract class BaseBrowserTvFragment<T> : Fragment(), BrowserFragmentInterface, 
             }
             R.id.ml_menu_sortby_number -> {
                 sortBy(Medialibrary.SORT_FILESIZE)
-                return super.onOptionsItemSelected(item)
+                return true
+            }
+            R.id.ml_menu_sortby_insertion_date -> {
+                sortBy(Medialibrary.SORT_INSERTIONDATE)
+                return true
             }
             else -> return super.onOptionsItemSelected(item)
         }

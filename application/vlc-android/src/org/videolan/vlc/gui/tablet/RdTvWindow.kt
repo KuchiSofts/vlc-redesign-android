@@ -915,7 +915,8 @@ object RdTvWindow {
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_ALBUM to Triple(s(R.string.sortby_album_name), s(R.string.sort_alpha_asc), s(R.string.sort_alpha_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_DURATION to Triple(s(R.string.sortby_length), s(R.string.sortby_length_asc), s(R.string.sortby_length_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_INSERTIONDATE to Triple(s(R.string.sortby_date_insertion), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
-                org.videolan.medialibrary.interfaces.Medialibrary.SORT_LASTMODIFICATIONDATE to Triple(s(R.string.sortby_date_last_modified), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
+                org.videolan.medialibrary.interfaces.Medialibrary.SORT_LASTMODIFICATIONDATE to Triple(s(R.string.rd_modified), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
+                org.videolan.medialibrary.interfaces.Medialibrary.SORT_FILESIZE to Triple(s(R.string.file_size), s(R.string.rd_sort_smallest), s(R.string.rd_sort_largest)),
                 org.videolan.medialibrary.interfaces.Medialibrary.SORT_RELEASEDATE to Triple(s(R.string.sortby_date_release), s(R.string.sort_date_asc), s(R.string.sort_date_desc)),
                 org.videolan.medialibrary.interfaces.Medialibrary.NbMedia to Triple(s(R.string.sortby_number), s(R.string.sortby_number_asc), s(R.string.sortby_number_desc)),
         ).filter { model.canSortBy(it.first) }

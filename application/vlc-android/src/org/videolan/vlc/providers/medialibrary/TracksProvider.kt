@@ -35,6 +35,7 @@ class TracksProvider(val parent : MediaLibraryItem?, context: Context, model: So
     override fun canSortByDuration() = parent !is Playlist
     override fun canSortByAlbum() = parent !== null && parent !is Album && parent !is Playlist
     override fun canSortByLastModified() = parent !is Playlist
+    override fun canSortByFileSize() = parent !is Playlist
     override fun canSortByReleaseDate() = parent !is Playlist
     override fun canSortByInsertionDate() = true
     override fun canSortByName() = parent !is Playlist
