@@ -46,7 +46,10 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
      * another start of it. [source]: its bytes, from a time (streams only) on
      */
     class Media(val title: String, val name: String, val type: String?, @Volatile var length: Long, val stream: Boolean = false,
-                val source: (from: Long) -> DlnaFileServer.Source)
+                val source: (from: Long) -> DlnaFileServer.Source) {
+        /** played past its length: that was the last few pieces of a channel (HLS), and it has none */
+        @Volatile var endless = false
+    }
 
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "DlnaPlayback").apply { isDaemon = true } }
 
@@ -113,7 +116,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         if (!channel) return command {
             // (refused: it stays as it is, and the next answer says so)
             playAgain = false
-            ask("Pause")
+            if (!ask("Pause")) halted = false
         }
         // (a TV holds a few seconds of a channel at most, and some stop when they run out)
         if (held) return
@@ -332,6 +335,12 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         length(id, place)
         // (a TV that never says where it is: counted here. One that says 0:00 all along does not play)
         val t = Dlna.ms(place["RelTime"]).let { if (it > 0L || it == 0L && streamed == null) it else counted } + base
+        streamed?.takeIf { it.length in 1L until t - 5_000L }?.let {
+            it.endless = true
+            it.length = 0L
+            length = 0L
+            tell(id) { length(0L) }
+        }
         if (settling > 0) {
             settling--
             if (target >= 0L && abs(t - target) > 10_000L) return

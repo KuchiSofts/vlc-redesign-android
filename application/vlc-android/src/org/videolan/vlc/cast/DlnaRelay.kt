@@ -80,9 +80,9 @@ class DlnaRelay(private val libvlc: ILibVLC, private val uri: Uri, private val o
     }
 
     /** [p] is through, unless another one plays by now. Never on the main thread: it waits for libvlc */
-    @Synchronized
     private fun over(p: MediaPlayer) {
-        if (p === player) end()
+        // (asked before the lock too: a stream forgotten is closed again much later, by the system's own thread)
+        if (p === player) synchronized(this) { if (p === player) end() }
     }
 
     /**

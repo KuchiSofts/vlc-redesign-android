@@ -370,6 +370,20 @@ class DlnaTest {
         s.close()
     }
 
+    @Test
+    fun aStreamPlayedPastItsLengthIsAChannel() {
+        val tv = Tv(length = "0:00:00"); val heard = Heard(); val s = session(tv, heard)
+        val live = DlnaPlayback.Media("Live", "", null, 20_000L, true) { Channel() }
+        s.open(live, 30_000L, false)
+        heard.wait("length 0")
+        assertTrue(live.endless)
+        assertEquals(0L, live.length)
+        s.pause()
+        heard.wait("paused")
+        assertTrue("Pause" !in tv.asked.toList())
+        s.close()
+    }
+
     // ---- the session, with a made-up TV
 
     private class Tv(val length: String = "0:01:00", val still: Boolean = false) {

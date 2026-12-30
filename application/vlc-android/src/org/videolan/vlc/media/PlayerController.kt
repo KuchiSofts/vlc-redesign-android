@@ -410,13 +410,19 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         val options = listOfNotNull(settings.getString(HTTP_USER_AGENT, null)?.let { ":http-user-agent=$it" }) + TvPlayback.mediaOptions(address)
         // (HLS gives a channel the length of its last few pieces: it is none)
         val live = TvPlayback.isCurrent(address) && TvPlayback.catchup == null
-        val hls = uri.path.orEmpty().endsWith(".m3u8", true)
+        var listed = false
         lateinit var media: DlnaPlayback.Media
         media = DlnaPlayback.Media(title, "", null, 0L, true) { from ->
-            DlnaRelay(VLCInstance.getInstance(context), uri, options, if (live) 0L else from, { if (!live && !(hls && it < 120_000L)) media.length = it }, { if (id == opening && dlna != null) launch { opened(uri, options, id) } }) {
-                // (the address does not open or broke off: not the TV's doing)
-                if (id == opening && dlna != null) CastController.notForDevice()
-            }
+            DlnaRelay(VLCInstance.getInstance(context), uri, options, if (live) 0L else from,
+                    length = { if (!live && !media.endless) media.length = it },
+                    list = {
+                        if (id == opening && dlna != null && !listed) {
+                            listed = true
+                            launch { opened(uri, options, id) }
+                        }
+                    },
+                    // (the address does not open or broke off: not the TV's doing)
+                    failed = { if (id == opening && dlna != null) CastController.notForDevice() })
         }
         return media
     }
@@ -424,14 +430,17 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     /** the address was a list (.m3u, a site's page): its items come next, as after any other list */
     private suspend fun opened(uri: Uri, options: List<String>, id: Int) {
         dlna?.stop()
-        withContext(Dispatchers.IO) {
-            val list = org.videolan.libvlc.Media(VLCInstance.getInstance(context), uri)
-            options.forEach { list.addOption(it) }
-            list.parse(IMedia.Parse.ParseNetwork)
-            if (id == opening && !mediaplayer.isReleased) mediaplayer.media = list
-            list.release()
+        val list = withContext(Dispatchers.IO) {
+            org.videolan.libvlc.Media(VLCInstance.getInstance(context), uri).apply {
+                options.forEach { addOption(it) }
+                parse(IMedia.Parse.ParseNetwork)
+            }
         }
-        if (id == opening && dlna != null) dlnaEvents.ended()
+        // (on the main thread, as every other opening: none comes in between)
+        val wanted = id == opening && dlna != null && !mediaplayer.isReleased
+        if (wanted) mediaplayer.media = list
+        list.release()
+        if (wanted) dlnaEvents.ended()
     }
 
     private class DlnaFile(private val file: () -> java.io.FileInputStream) : DlnaFileServer.Source {
