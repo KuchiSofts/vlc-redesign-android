@@ -34,6 +34,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import org.videolan.resources.MOBILE_MAIN_ACTIVITY
 import org.videolan.resources.util.canReadStorage
+import org.videolan.resources.util.startMedialibrary
 import org.videolan.television.R
 import org.videolan.tools.KEY_TV_ONBOARDING_DONE
 import org.videolan.tools.Settings
@@ -163,6 +164,8 @@ class OnboardingFragment : Fragment() {
     private fun finish() {
         val activity = requireActivity()
         Settings.getInstance(activity).putSingle(KEY_TV_ONBOARDING_DONE, true)
+        // (as the phone's welcome does: without it the pages stayed on "Loading" until the app was opened again)
+        activity.startMedialibrary(firstRun = true, upgrade = true, parse = true)
         activity.finish()
         // VLC Redesign: the TV layout is the design's own pages (the tablet layout)
         startActivity(Intent(Intent.ACTION_VIEW).setClassName(activity, MOBILE_MAIN_ACTIVITY))
