@@ -112,7 +112,7 @@ class StorageFragmentDelegate : IStorageFragmentDelegate, RootsEventsCb {
                 val prefs = Settings.getInstance(v.context)
                 if (prefs.getInt(KEY_MEDIALIBRARY_SCAN, -1) != ML_SCAN_ON) prefs.putSingle(KEY_MEDIALIBRARY_SCAN, ML_SCAN_ON)
                 // the folders are chosen by hand: not the whole storage too
-                prefs.putSingle(KEY_MEDIALIBRARY_FIRST_SCAN, false)
+                if (mrl.startsWith("file://")) prefs.putSingle(KEY_MEDIALIBRARY_FIRST_SCAN, false)
             } else
                 MedialibraryUtils.removeDir(mrl)
             processEvent(v as CheckBox, mrl)
