@@ -163,6 +163,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     @MainThread
     fun restart() {
+        openPaused = false
         val mp = mediaplayer
         val volume:Int? = if (!mp.isReleased) mp.volume else null
         mediaplayer = newMediaPlayer()

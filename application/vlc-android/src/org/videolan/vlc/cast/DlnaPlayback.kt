@@ -67,6 +67,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     /** the last place asked for, while the device may still say the old one */
     private var target = -1L
     private var settling = 0
+    /** the place was asked for a second time */
+    private var insisted = false
     /** Play was refused as the device was still busy with the address: asked again */
     private var playAgain = false
     /** opened paused: it waits for Play */
@@ -268,6 +270,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         target = ms
         counted = ms
         settling = 5
+        insisted = false
         tell(current) { time(ms) }
     }
 
@@ -349,7 +352,14 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         }
         if (settling > 0) {
             settling--
-            if (target >= 0L && abs(t - target) > 10_000L) return
+            if (target >= 0L && abs(t - target) > 10_000L) {
+                // (a TV that has just begun may say yes to the place and stay where it is: asked once more)
+                if (settling == 0 && !insisted) {
+                    goTo(target)
+                    insisted = true
+                }
+                return
+            }
         }
         target = -1L
         tell(id) { time(t) }

@@ -227,6 +227,8 @@ class PlaybackController(
 
     /** VLC Redesign: the time to open the media at again (the video effects, casting; -1: none) */
     private var effectsResumeTime = -1L
+    /** VLC Redesign: the media opened last and its start: working it out uses up "from the start" and the saved time */
+    private var openedStart: Pair<MediaWrapper, Long>? = null
     /** VLC Redesign, casting: the media playing was opened without its picture (":no-video") */
     private var openedNoVideo = false
 
@@ -234,16 +236,18 @@ class PlaybackController(
     fun openedWithoutVideo() = openedNoVideo && playlistManager.getCurrentMedia()?.type == MediaWrapper.TYPE_VIDEO
 
     /**
-     * VLC Redesign: the media opened again at [time] (-1: where it starts by itself), paused if [paused], in place and without asking where to resume
+     * VLC Redesign: the media opened again at [time] (-1: at the start its opening had, it did not play yet),
+     * paused if [paused], in place and without asking where to resume
      * (the video effects, which need a new media player; casting: Try again, back here after a failure, another device)
      */
     fun reopenAt(time: Long, paused: Boolean) {
         if (!playQueue.hasMedia()) return
         effectsResumeTime = time
-        playlistManager.launch { playIndex(playlistManager.currentIndex, if (paused) MediaWrapper.MEDIA_PAUSED else 0, forceResume = true) }
+        playlistManager.launch { playIndex(playlistManager.currentIndex, if (paused) MediaWrapper.MEDIA_PAUSED else 0, forceResume = true, sameStart = time < 0L) }
     }
 
-    suspend fun playIndex(index: Int, flags: Int = 0, forceResume: Boolean = false, forceRestart: Boolean = false) {
+    suspend fun playIndex(index: Int, flags: Int = 0, forceResume: Boolean = false, forceRestart: Boolean = false, sameStart: Boolean = false) {
+        if (!sameStart) openedStart = null
         FontCache.await(service.context) {
             service.showToast(service.getString(R.string.font_cache_building), Toast.LENGTH_LONG)
         }
@@ -295,7 +299,9 @@ class PlaybackController(
             if (title > 0) uri = "$uri#$title".toUri()
 
             var start: Long
-            if (isVideoPlaying) {
+            val before = openedStart?.takeIf { it.first === mw }
+            if (before != null) start = before.second
+            else if (isVideoPlaying) {
                 start = if (forceRestart || playlistManager.videoResumeStatus == ResumeStatus.NEVER) 0L else playlistManager.getStartTime(mw)
                 if (start == 0L && (forceRestart || playlistManager.videoResumeStatus == ResumeStatus.NEVER)) playlistManager.savedTime = 0L
                 if (!forceResume && playlistManager.videoResumeStatus == ResumeStatus.ASK && start > 0 && isAppStarted()) {
@@ -317,6 +323,7 @@ class PlaybackController(
                 start = effectsResumeTime
                 effectsResumeTime = -1L
             }
+            openedStart = mw to start
 
             val media = mediaFactory.getFromUri(VLCInstance.getInstance(service.context), uri)
             if (playlistManager.shouldDisableCookieForwarding) {

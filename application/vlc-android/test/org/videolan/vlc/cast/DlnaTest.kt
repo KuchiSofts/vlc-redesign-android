@@ -394,6 +394,7 @@ class DlnaTest {
         @Volatile var broken = false
         @Volatile var address = ""
         @Volatile var busyPlays = 0
+        var loseSeeks = 0
         val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
 
         fun call(service: DlnaService, action: String, args: Array<out Pair<String, String>>): Map<String, String> {
@@ -407,7 +408,7 @@ class DlnaTest {
                 "Play" -> if (busyPlays > 0) { busyPlays--; throw DlnaRefusal(705, action) } else emptyMap<String, String>().also { state = "PLAYING" }
                 "Pause" -> emptyMap<String, String>().also { state = "PAUSED_PLAYBACK" }
                 "Stop" -> emptyMap<String, String>().also { state = "STOPPED" }
-                "Seek" -> emptyMap<String, String>().also { at = (Dlna.ms(a["Target"]) / 1000).toInt() }
+                "Seek" -> emptyMap<String, String>().also { if (loseSeeks > 0) loseSeeks-- else at = (Dlna.ms(a["Target"]) / 1000).toInt() }
                 "GetTransportInfo" -> mapOf("CurrentTransportState" to state)
                 "GetPositionInfo" -> { if (state == "PLAYING" && !still) at++; mapOf("TrackDuration" to length, "RelTime" to Dlna.time(at * 1000L)) }
                 else -> emptyMap()
@@ -470,6 +471,19 @@ class DlnaTest {
         // Play first: a TV refuses to seek before it plays
         assertTrue(tv.asked.indexOf("Play") < tv.asked.indexOf("Seek 0:00:30"))
         s.close()
+    }
+
+    @Test
+    fun aPlaceTheTvLosesIsAskedForOnceMore() {
+        for (lost in listOf(1, 9)) {
+            val tv = Tv(still = true).apply { loseSeeks = lost }; val heard = Heard(); val s = session(tv, heard)
+            s.open(media, 30_000L, false)
+            heard.wait("time 30000")
+            Thread.sleep(500)
+            assertEquals(2, tv.asked.toList().count { it == "Seek 0:00:30" })
+            assertEquals(if (lost == 1) "time 30000" else "time 0", heard.all.toList().last { it.startsWith("time ") })
+            s.close()
+        }
     }
 
     @Test
