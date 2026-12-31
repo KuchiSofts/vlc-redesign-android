@@ -142,7 +142,7 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
                 streamEnded = socket
                 socket.getInputStream().read()
             } finally {
-                streamEnded = null
+                if (streamEnded === socket) streamEnded = null
             }
             return
         }

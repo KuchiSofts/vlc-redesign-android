@@ -403,9 +403,37 @@ class DlnaTest {
         s.close()
     }
 
+    @Test
+    fun aStreamThatEndedClosesWhenTheTvIsThrough() {
+        // the TV says PLAYING with a still time; TRANSITIONING; no time at all; a time that runs past the length
+        for (kind in listOf("still", "loading", "no time", "past")) {
+            val tv = Tv(reads = true).apply {
+                dryAt = if (kind == "past") 17 else 10
+                if (kind == "loading") dryState = "TRANSITIONING"
+                noTime = kind == "no time"
+            }
+            val heard = Heard(); val s = session(tv, heard)
+            val film = DlnaPlayback.Media("Film", "", null, if (kind == "no time") 600_000L else 10_000L, true) {
+                object : DlnaFileServer.Source {
+                    override val size = -1L
+                    override fun open(from: Long) = ByteArrayInputStream(ByteArray(3) { 7 })
+                }
+            }
+            s.open(film, 0L, false)
+            heard.wait("ended")
+            assertFalse("$kind: ${heard.all}", "length 0" in heard.all)
+            assertFalse(kind, film.endless)
+            s.close()
+        }
+    }
+
     // ---- the session, with a made-up TV
 
-    private class Tv(val length: String = "0:01:00", val still: Boolean = false) {
+    private class Tv(val length: String = "0:01:00", val still: Boolean = false, val reads: Boolean = false) {
+        /** it has no more to show from this second on (-1: never), what it says then, and whether it says a time */
+        @Volatile var dryAt = -1
+        @Volatile var dryState = "PLAYING"
+        @Volatile var noTime = false
         @Volatile var state = "STOPPED"
         @Volatile var at = 0
         @Volatile var refuse = emptySet<String>()
@@ -424,12 +452,19 @@ class DlnaTest {
             if (action in refuse) throw DlnaRefusal(701, action)
             return when (action) {
                 "SetAVTransportURI" -> emptyMap<String, String>().also { at = 0; address = a["CurrentURI"]!! }
-                "Play" -> if (busyPlays > 0) { busyPlays--; throw DlnaRefusal(705, action) } else emptyMap<String, String>().also { state = "PLAYING" }
+                "Play" -> if (busyPlays > 0) { busyPlays--; throw DlnaRefusal(705, action) } else emptyMap<String, String>().also {
+                    state = "PLAYING"
+                    // (it takes the stream, and stops when the connection ends)
+                    if (reads) kotlin.concurrent.thread {
+                        try { java.net.URL(address).openStream().use { while (it.read() >= 0) Unit } } catch (_: IOException) {}
+                        state = "STOPPED"
+                    }
+                }
                 "Pause" -> emptyMap<String, String>().also { state = "PAUSED_PLAYBACK" }
                 "Stop" -> emptyMap<String, String>().also { state = "STOPPED" }
                 "Seek" -> emptyMap<String, String>().also { if (loseSeeks > 0) loseSeeks-- else at = (Dlna.ms(a["Target"]) / 1000).toInt() }
-                "GetTransportInfo" -> mapOf("CurrentTransportState" to state)
-                "GetPositionInfo" -> { if (state == "PLAYING" && !still) at++; mapOf("TrackDuration" to length, "RelTime" to Dlna.time(at * 1000L)) }
+                "GetTransportInfo" -> mapOf("CurrentTransportState" to if (state == "PLAYING" && dryAt in 0..at) dryState else state)
+                "GetPositionInfo" -> { if (state == "PLAYING" && !still && at != dryAt) at++; mapOf("TrackDuration" to length, "RelTime" to Dlna.time(if (noTime) 0L else at * 1000L)) }
                 else -> emptyMap()
             }
         }

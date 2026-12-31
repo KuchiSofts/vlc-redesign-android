@@ -86,6 +86,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     /** the time the TV said last, and how many answers in a row said it again after the stream's last byte */
     private var saidLast = -1L
     private var dry = 0
+    /** the time of the media passed on last */
+    private var shown = 0L
 
     // (the caller's own)
     /** the media open, and whether it is a channel stopped by a pause: Play begins it again, at what is on by then */
@@ -210,6 +212,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         past = 0
         saidLast = -1L
         dry = 0
+        shown = 0L
         startAt = if (from >= 1000L && !media.stream) from else -1L
         target = -1L
         settling = 0
@@ -307,12 +310,6 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                     if (countedAt != 0L) counted += (clock - countedAt) / 1_000_000L
                     countedAt = clock
                     where(id, place)
-                    // (all of the stream was sent and the TV's time stands still: it has shown it, or never says
-                    // where it is. The connection closes, and the TV finds the end)
-                    val said = Dlna.ms(place["RelTime"])
-                    dry = if (server?.streamEnded != null && said == saidLast) dry + 1 else 0
-                    saidLast = said
-                    if (dry >= 3) server?.endStream()
                 }
                 "PAUSED_PLAYBACK" -> {
                     playAgain = false
@@ -325,6 +322,19 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                             settling > 0 -> 5
                             else -> 2
                         }) finish(id) { ended() }
+            }
+            // (all of the stream was sent, and a TV drops what it has not shown when the connection closes. It
+            // closes once the TV's time stands still near the end, or is past it; one that says no time, or is
+            // still loading, gets longer. Some say TRANSITIONING when they have run out)
+            if (server?.streamEnded != null && (now == "PLAYING" || now == "TRANSITIONING")) {
+                val said = Dlna.ms(place["RelTime"])
+                dry = if (said == saidLast) dry + 1 else 0
+                saidLast = said
+                val l = streamed?.length ?: 0L
+                if (dry >= (if (l > 0L && shown >= l - 3_000L) 3 else 15) || l > 0L && shown > l + 5_000L) server?.endStream()
+            } else {
+                dry = 0
+                saidLast = -1L
             }
             state = now
         } catch (e: DlnaRefusal) {
@@ -354,7 +364,9 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         val said = Dlna.ms(place["RelTime"])
         val t = said.let { if (it > 0L || it == 0L && streamed == null) it else counted } + base
         // (three times in a row: a TV may still say the time of the place before)
-        past = if (said > 0L && streamed?.let { it.length in 1L until t - 5_000L } == true) past + 1 else 0
+        shown = t
+        // (not once all of it was sent: a stream that has ended is no channel)
+        past = if (server?.streamEnded == null && said > 0L && streamed?.let { it.length in 1L until t - 5_000L } == true) past + 1 else 0
         if (past >= 3) streamed?.let {
             it.endless = true
             it.length = 0L
