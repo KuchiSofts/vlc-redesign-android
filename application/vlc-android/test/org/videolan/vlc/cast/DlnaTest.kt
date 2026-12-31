@@ -316,13 +316,15 @@ class DlnaTest {
             override fun open(from: Long) = ByteArrayInputStream(ByteArray(3) { 7 })
         }
         DlnaFileServer(film, "video/mpeg", "", InetAddress.getLoopbackAddress()) { it.isLoopbackAddress }.use { s ->
-            s.endWait = 400
             val input = get("http://127.0.0.1:${s.port}${s.path}").inputStream
-            val t = System.nanoTime()
             repeat(3) { assertEquals(7, input.read()) }
-            assertTrue("the bytes come at once", System.nanoTime() - t < 300_000_000L)
-            assertEquals(-1, input.read())
-            assertTrue("and the end later", System.nanoTime() - t > 350_000_000L)
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (s.streamEnded == null) { assertTrue(System.nanoTime() < until); Thread.sleep(5) }
+            val end = java.util.concurrent.CompletableFuture.supplyAsync { input.read() }
+            Thread.sleep(300)
+            assertFalse("the end waits for the TV to be through", end.isDone)
+            s.endStream()
+            assertEquals(-1, end.get(5, TimeUnit.SECONDS))
         }
     }
 

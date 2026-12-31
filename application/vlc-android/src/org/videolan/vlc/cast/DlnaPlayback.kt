@@ -83,6 +83,9 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     private var base = 0L
     /** how many answers in a row were past the stream's length */
     private var past = 0
+    /** the time the TV said last, and how many answers in a row said it again after the stream's last byte */
+    private var saidLast = -1L
+    private var dry = 0
 
     // (the caller's own)
     /** the media open, and whether it is a channel stopped by a pause: Play begins it again, at what is on by then */
@@ -205,6 +208,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         streamed = media.takeIf { it.stream }
         base = if (media.stream) from else 0L
         past = 0
+        saidLast = -1L
+        dry = 0
         startAt = if (from >= 1000L && !media.stream) from else -1L
         target = -1L
         settling = 0
@@ -302,6 +307,12 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                     if (countedAt != 0L) counted += (clock - countedAt) / 1_000_000L
                     countedAt = clock
                     where(id, place)
+                    // (all of the stream was sent and the TV's time stands still: it has shown it, or never says
+                    // where it is. The connection closes, and the TV finds the end)
+                    val said = Dlna.ms(place["RelTime"])
+                    dry = if (server?.streamEnded != null && said == saidLast) dry + 1 else 0
+                    saidLast = said
+                    if (dry >= 3) server?.endStream()
                 }
                 "PAUSED_PLAYBACK" -> {
                     playAgain = false
