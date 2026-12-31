@@ -86,6 +86,8 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
     /** the time the TV said last, and how many answers in a row said it again after the stream's last byte */
     private var saidLast = -1L
     private var dry = 0
+    /** how many answers in a row were well past the length after the stream's last byte (one may be an old time) */
+    private var over = 0
     /** the time of the media passed on last */
     private var shown = 0L
 
@@ -212,6 +214,7 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
         past = 0
         saidLast = -1L
         dry = 0
+        over = 0
         shown = 0L
         startAt = if (from >= 1000L && !media.stream) from else -1L
         target = -1L
@@ -331,9 +334,11 @@ class DlnaPlayback(private val device: DlnaDevice, private val listener: Listene
                 dry = if (said == saidLast) dry + 1 else 0
                 saidLast = said
                 val l = streamed?.length ?: 0L
-                if (dry >= (if (l > 0L && shown >= l - 3_000L) 3 else 15) || l > 0L && shown > l + 5_000L) server?.endStream()
+                over = if (l > 0L && shown > l + 5_000L) over + 1 else 0
+                if (dry >= (if (l > 0L && shown >= l - 3_000L) 3 else 15) || over >= 3) server?.endStream()
             } else {
                 dry = 0
+                over = 0
                 saidLast = -1L
             }
             state = now
