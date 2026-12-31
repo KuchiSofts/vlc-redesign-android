@@ -40,8 +40,14 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
     private val server = ServerSocket(port, 8, address)
     val port: Int get() = server.localPort
 
-    /** how long the connection of a stream that has ended stays open (ms) */
-    internal var endWait = 5000
+    /** a stream's last byte was sent, and its connection waits for [endStream] */
+    @Volatile var streamEnded: Socket? = null
+        private set
+
+    /** the TV has shown what it was sent: the stream's connection closes, which is the end to the TV */
+    fun endStream() {
+        streamEnded?.let { close(it) }
+    }
 
     /** the connections open, the oldest first */
     private val open = LinkedHashSet<Socket>()
@@ -127,13 +133,17 @@ class DlnaFileServer(private val source: Source, private val kind: String, exten
                         "contentFeatures.dlna.org: ${Dlna.FEATURES_STREAM}\r\n\r\n").toByteArray(Charsets.US_ASCII))
                 it?.copyTo(out, 65536)
             }
-            // (a stream that came to its end: a Samsung TV drops the seconds it has not shown yet when the connection
-            // closes, 3 s of a film on a UE55MU8000. It gets the time to show them, or closes first)
+            // (a stream that came to its end, and a TV takes a film's last minute in a second: a Samsung UE55MU8000
+            // shows 4 s more once the connection closes and drops the rest. It stays open until the TV is through,
+            // see [endStream]; a TV that closes first ends it too)
             if (input != null) try {
                 out.flush()
-                socket.soTimeout = endWait
+                socket.soTimeout = 0
+                streamEnded = socket
                 socket.getInputStream().read()
-            } catch (_: java.net.SocketTimeoutException) {}
+            } finally {
+                if (streamEnded === socket) streamEnded = null
+            }
             return
         }
         val asked = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter(':')?.trim()
