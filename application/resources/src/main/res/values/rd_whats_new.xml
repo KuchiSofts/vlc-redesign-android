@@ -3,10 +3,10 @@
      translate"). -->
 <resources>
     <string-array name="rd_whats_new_items">
-        <item>Sort videos, songs and folders by file size and by the date they were changed, both ways.</item>
-        <item>A film with a subtitle file beside it is listed once when you sort by size or date.</item>
-        <item>An artist\'s albums by release date come in the order you chose.</item>
-        <item>Android TV: the library loads right after the welcome of a new installation.</item>
-        <item>Access to your files given after the welcome starts the first scan by itself.</item>
+        <item>Cast Live TV channels, links and files of your network to a DLNA TV. The channel\'s address stays on this device.</item>
+        <item>Pause lets a channel go, and Play brings back what is on by then.</item>
+        <item>The address of a channel list (.m3u) opened while casting plays its items on the TV.</item>
+        <item>A video opened after you chose the TV starts there at once, from where you left it.</item>
+        <item>A film of your network is shown to its end on TVs that dropped its last seconds.</item>
     </string-array>
 </resources>
